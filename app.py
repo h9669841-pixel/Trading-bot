@@ -81,7 +81,7 @@ class MultiBotConfig:
 config = MultiBotConfig()
 
 # 💰 SANAL CÜZDAN
-sanal_cuzdan = {"nakit_usdt": 10000.0, "baslangic_sermaye": 10000.0}
+sanal_cuzdan = {"nakit_usdt": 50.0, "baslangic_sermaye": 50.0}
 
 piyasa_verileri = {
     "solusdt": {"klines": [], "anlik_fiyat": 0.0, "hassasiyet": 2},
