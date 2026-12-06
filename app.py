@@ -39,33 +39,33 @@ class MultiBotConfig:
     # SOL: 3000$ pozisyon (10x'te 300$ marjin)
     # XRP: 1000$ pozisyon (10x'te 100$ marjin)
     self.PROFILES = {
-        "solusdt": {
-            "name": "SOL",
-            "pozisyon_usdt": 3000.0,
-            "bb_len": 12,
-            "bb_mult": 1.15,
-            "use_squeeze": True,
-            "squeeze_thresh": 0.20,
-            "use_volume": True,
-            "vol_len": 13,
-            "vol_mult": 1.25,
-            "stop_loss": 5.0,
-            "take_profit": 2.0,
-        },
-        "xrpusdt": {
-            "name": "XRP",
-            "pozisyon_usdt": 1000.0,
-            "bb_len": 12,
-            "bb_mult": 1.15,
-            "use_squeeze": True,
-            "squeeze_thresh": 0.10,
-            "use_volume": True,
-            "vol_len": 14,
-            "vol_mult": 1.10,
-            "stop_loss": 5.0,
-            "take_profit": 5.0,
-        },
-    }
+    "solusdt": {
+        "name": "SOL",
+        "pozisyon_usdt": 3000.0,
+        "bb_len": 14,
+        "bb_mult": 1.2,
+        "use_squeeze": True,
+        "squeeze_thresh": 0.12,
+        "use_volume": True,
+        "vol_len": 15,
+        "vol_mult": 1.3,
+        "stop_loss": 6.5,
+        "take_profit": 3.5,
+    },
+    "xrpusdt": {
+        "name": "XRP",
+        "pozisyon_usdt": 1000.0,
+        "bb_len": 14,
+        "bb_mult": 1.5,
+        "use_squeeze": True,
+        "squeeze_thresh": 0.15,
+        "use_volume": True,
+        "vol_len": 14,
+        "vol_mult": 1.15,
+        "stop_loss": 5.0,
+        "take_profit": 3.0,
+    },
+}
 
 
 config = MultiBotConfig()
