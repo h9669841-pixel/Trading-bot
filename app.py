@@ -35,37 +35,47 @@ class MultiBotConfig:
     self.BOT_CALISIYOR = True
     self.POLLING_PERIYODU = 10.0
 
-    # Coin bazlı sabit pozisyon büyüklükleri (USDT) -> Marjin = pozisyon_usdt / KALDIRAC
-    # SOL: 3000$ pozisyon (10x'te 300$ marjin)
-    # XRP: 1000$ pozisyon (10x'te 100$ marjin)
+    # Tam Kelly (1.0x) marjin ayarları (1000$ ana para uyumlu)
+    self.KELLY_FRAKSIYON = 1.0
+    self.MIN_MARJIN = 50.0
+    self.MAX_MARJIN_ORANI = 0.50
+
+    # Dinamik Tam Kelly pencere ve başlangıç marjini (10x'te 300$ marjin = 3000$ pozisyon)
+    self.DINAMIK_MIN_ISLEM = 5
+    self.DINAMIK_PENCERE = 30
+    self.DINAMIK_BASLANGIC_MARJIN = 300.0
+
+    # SOL dinamik tam kelly & XRP sabit tam kelly profilleri
     self.PROFILES = {
-    "solusdt": {
-        "name": "SOL",
-        "pozisyon_usdt": 3000.0,
-        "bb_len": 14,
-        "bb_mult": 1.2,
-        "use_squeeze": True,
-        "squeeze_thresh": 0.12,
-        "use_volume": True,
-        "vol_len": 15,
-        "vol_mult": 1.3,
-        "stop_loss": 6.5,
-        "take_profit": 3.5,
-    },
-    "xrpusdt": {
-        "name": "XRP",
-        "pozisyon_usdt": 1000.0,
-        "bb_len": 14,
-        "bb_mult": 1.5,
-        "use_squeeze": True,
-        "squeeze_thresh": 0.15,
-        "use_volume": True,
-        "vol_len": 14,
-        "vol_mult": 1.15,
-        "stop_loss": 5.0,
-        "take_profit": 3.0,
-    },
-}
+        "solusdt": {
+            "name": "SOL",
+            "kelly_modu": "dinamik_tam_kelly",
+            "bb_len": 12,
+            "bb_mult": 1.15,
+            "use_squeeze": True,
+            "squeeze_thresh": 0.20,
+            "use_volume": True,
+            "vol_len": 13,
+            "vol_mult": 1.25,
+            "stop_loss": 5.0,
+            "take_profit": 2.0,
+            "win_rate_pct": 80.0,
+        },
+        "xrpusdt": {
+            "name": "XRP",
+            "kelly_modu": "sabit_tam_kelly",
+            "bb_len": 12,
+            "bb_mult": 1.15,
+            "use_squeeze": True,
+            "squeeze_thresh": 0.10,
+            "use_volume": True,
+            "vol_len": 14,
+            "vol_mult": 1.10,
+            "stop_loss": 5.0,
+            "take_profit": 5.0,
+            "win_rate_pct": 55.0,
+        },
+    }
 
 
 config = MultiBotConfig()
@@ -85,8 +95,10 @@ aktif_pozisyonlar = {
         "adet": 0.0,
         "giris_fiyati": 0.0,
         "marjin": 0.0,
+        "kelly_oran": 0.0,
         "resmi_pnl": 0.0,
         "son_kapanis_mum_ts": None,
+        "kapanmis_pnl_gecmisi": [],
     },
     "xrpusdt": {
         "aktif": False,
@@ -94,22 +106,96 @@ aktif_pozisyonlar = {
         "adet": 0.0,
         "giris_fiyati": 0.0,
         "marjin": 0.0,
+        "kelly_oran": 0.0,
         "resmi_pnl": 0.0,
         "son_kapanis_mum_ts": None,
+        "kapanmis_pnl_gecmisi": [],
     },
 }
 
 data_lock = threading.Lock()
 
 
-def sabit_pozisyon_marjin_hesapla(profile: dict) -> tuple[float, float]:
-  """Profildeki hedef pozisyon büyüklüğüne (USDT) göre marjin ve adet çarpanını döndürür."""
-  pozisyon_usdt = float(profile.get("pozisyon_usdt", 0.0))
-  kaldirac = max(1.0, float(config.KALDIRAC))
-  if pozisyon_usdt <= 0.0:
+def sabit_tam_kelly_marjin_hesapla( nakit_usdt: float, profile: dict ) -> tuple[float, float]:
+  """Profildeki sabit win_rate_pct ve SL/TP oranıyla Tam Kelly (1.0x) marjinini döndürür."""
+  sl_pct = float(profile.get("stop_loss", 0.0))
+  tp_pct = float(profile.get("take_profit", 0.0))
+  wr_pct = float(profile.get("win_rate_pct", 0.0))
+
+  if sl_pct <= 0.0 or tp_pct <= 0.0 or nakit_usdt <= 0.0:
     return 0.0, 0.0
-  marjin = round(pozisyon_usdt / kaldirac, 2)
-  return pozisyon_usdt, marjin
+
+  p = max(0.0, min(1.0, wr_pct / 100.0))
+  q = 1.0 - p
+  b = tp_pct / sl_pct
+  f_star = p - (q / b)
+
+  if f_star <= 0.0:
+    return 0.0, 0.0
+
+  uygulanan_oran = min(f_star * config.KELLY_FRAKSIYON, config.MAX_MARJIN_ORANI)
+  marjin = round(nakit_usdt * uygulanan_oran, 2)
+  if marjin < config.MIN_MARJIN or marjin > nakit_usdt:
+    return uygulanan_oran, 0.0
+  return uygulanan_oran, marjin
+
+
+def dinamik_tam_kelly_marjin_hesapla( nakit_usdt: float, kapanmis_pnl_gecmisi: list[float] ) -> tuple[float, float]:
+  """Kapanmış işlemlerin gerçekleşen PnL serisine göre dinamik Tam Kelly (1.0x) marjinini döndürür."""
+  if nakit_usdt <= 0.0:
+    return 0.0, 0.0
+
+  pencere = (
+      kapanmis_pnl_gecmisi[-config.DINAMIK_PENCERE :]
+      if config.DINAMIK_PENCERE
+      else kapanmis_pnl_gecmisi
+  )
+
+  if len(pencere) < config.DINAMIK_MIN_ISLEM:
+    marjin = min(
+        config.DINAMIK_BASLANGIC_MARJIN, nakit_usdt * config.MAX_MARJIN_ORANI
+    )
+    marjin = round(marjin, 2) if marjin >= config.MIN_MARJIN else 0.0
+    oran = round(marjin / nakit_usdt, 4) if marjin > 0.0 else 0.0
+    return oran, marjin
+
+  kazanclar = [float(p) for p in pencere if float(p) > 0.0]
+  kayiplar = [abs(float(p)) for p in pencere if float(p) < 0.0]
+
+  p = len(kazanclar) / len(pencere)
+  q = 1.0 - p
+
+  if not kazanclar or not kayiplar:
+    marjin = min(config.DINAMIK_BASLANGIC_MARJIN, nakit_usdt * 0.10)
+    marjin = round(marjin, 2) if marjin >= config.MIN_MARJIN else 0.0
+    oran = round(marjin / nakit_usdt, 4) if marjin > 0.0 else 0.0
+    return oran, marjin
+
+  ort_kazanc = sum(kazanclar) / len(kazanclar)
+  ort_kayip = sum(kayiplar) / len(kayiplar)
+  b = ort_kazanc / ort_kayip if ort_kayip > 0.0 else 0.0
+
+  if b <= 0.0:
+    return 0.0, 0.0
+
+  f_star = p - (q / b)
+  if f_star <= 0.0:
+    return 0.0, 0.0
+
+  uygulanan_oran = min(f_star * config.KELLY_FRAKSIYON, config.MAX_MARJIN_ORANI)
+  marjin = round(nakit_usdt * uygulanan_oran, 2)
+  if marjin < config.MIN_MARJIN or marjin > nakit_usdt:
+    return uygulanan_oran, 0.0
+  return uygulanan_oran, marjin
+
+
+def kelly_marjin_hesapla( nakit_usdt: float, profile: dict, kapanmis_pnl_gecmisi: list[float] | None = None, ) -> tuple[float, float]:
+  """Profildeki kelly_modu değerine göre Dinamik veya Sabit Tam Kelly marjini döndürür."""
+  if profile.get("kelly_modu") == "dinamik_tam_kelly":
+    return dinamik_tam_kelly_marjin_hesapla(
+        nakit_usdt, kapanmis_pnl_gecmisi or []
+    )
+  return sabit_tam_kelly_marjin_hesapla(nakit_usdt, profile)
 
 
 def bot_aktif_mi():
@@ -287,14 +373,14 @@ def inline_menu_olustur():
 def durum_raporu_metni():
   with data_lock:
     durum_str = (
-        "🟢 SOL (3k$) & XRP (1k$) Sabit Pozisyon Botu Aktif"
+        "🟢 SOL Dinamik & XRP Sabit Tam Kelly Bot Aktif"
         if config.BOT_CALISIYOR
         else "🔴 Sistem Durduruldu"
     )
     toplam_portfoy = toplam_varlik_hesapla()
 
     rapor = (
-        f"⚙️ <b>SOL & XRP Sabit Pozisyon Raporu</b>\n"
+        f"⚙️ <b>SOL Dinamik & XRP Sabit Tam Kelly Raporu</b>\n"
         f"• Sistem: {durum_str}\n"
         f"• Nakit Bakiye: <b>{round(sanal_cuzdan['nakit_usdt'], 2)}$</b>\n"
         f"• Toplam Varlık: <b>{round(toplam_portfoy, 2)}$</b>\n\n"
@@ -336,7 +422,7 @@ def telegram_gelen_mesaj_dinleyici():
             text = message.get("text", "")
             if text == "/start":
               telegram_bildir(
-                  "🤖 <b>SOL (3k$) & XRP (1k$) Sabit Pozisyon Bot Paneli Aktif!</b>",
+                  "🤖 <b>SOL Dinamik & XRP Sabit Tam Kelly Bot Paneli Aktif!</b>",
                   reply_markup=inline_menu_olustur(),
               )
 
@@ -499,8 +585,12 @@ def hizli_pozisyon_takip_dongusu():
             sanal_cuzdan["nakit_usdt"] += marjin + resmi_pnl
             aktif_pozisyonlar[symbol]["aktif"] = False
             aktif_pozisyonlar[symbol]["marjin"] = 0.0
+            aktif_pozisyonlar[symbol]["kelly_oran"] = 0.0
             aktif_pozisyonlar[symbol]["resmi_pnl"] = 0.0
             aktif_pozisyonlar[symbol]["son_kapanis_mum_ts"] = mevcut_mum_ts
+            aktif_pozisyonlar[symbol]["kapanmis_pnl_gecmisi"].append(
+                round(resmi_pnl, 4)
+            )
             yeni_nakit = round(sanal_cuzdan["nakit_usdt"], 2)
 
           coin_adi = profile["name"]
@@ -532,6 +622,9 @@ def multi_coin_tarama_dongusu():
           son_kapanis_mum_ts = aktif_pozisyonlar[symbol].get(
               "son_kapanis_mum_ts"
           )
+          kapanmis_pnl_gecmisi = list(
+              aktif_pozisyonlar[symbol].get("kapanmis_pnl_gecmisi") or []
+          )
 
         mevcut_mum_ts = v["klines"][-1][0] if v.get("klines") else None
         if (
@@ -545,14 +638,18 @@ def multi_coin_tarama_dongusu():
 
         if sinyal != "HOLD" and anlik_fiyat > 0:
           with data_lock:
-            pozisyon_usdt, marjin = sabit_pozisyon_marjin_hesapla(profile)
-            if pozisyon_usdt <= 0.0 or marjin <= 0.0:
+            nakit_anlik = sanal_cuzdan["nakit_usdt"]
+            kelly_oran, marjin = kelly_marjin_hesapla(
+                nakit_anlik, profile, kapanmis_pnl_gecmisi
+            )
+            if marjin <= 0.0 or nakit_anlik < marjin:
               continue
 
-            sanal_cuzdan["nakit_usdt"] -= marjin
+            pozisyon_usdt = round(marjin * config.KALDIRAC, 2)
             qty = round(pozisyon_usdt / anlik_fiyat, 2)
 
             if qty > 0:
+              sanal_cuzdan["nakit_usdt"] -= marjin
               yon_str = "LONG" if sinyal == "BUY" else "SHORT"
               aktif_pozisyonlar[symbol].update({
                   "aktif": True,
@@ -560,14 +657,21 @@ def multi_coin_tarama_dongusu():
                   "adet": qty,
                   "giris_fiyati": anlik_fiyat,
                   "marjin": marjin,
+                  "kelly_oran": kelly_oran,
                   "resmi_pnl": 0.0,
               })
               coin_adi = profile["name"]
+              mod_etiketi = (
+                  "Dinamik Tam Kelly"
+                  if profile.get("kelly_modu") == "dinamik_tam_kelly"
+                  else "Sabit Tam Kelly"
+              )
               konsol_ve_telegram_bildir(
                   f"🚀 <b>{coin_adi} {sinyal} Açıldı!</b>\n"
                   f"• Yön: {yon_str}\n"
                   f"• Fiyat: {anlik_fiyat}\n"
                   f"• Pozisyon: {pozisyon_usdt}$ ({config.KALDIRAC}x | Marjin: {marjin}$)\n"
+                  f"• Mod: {mod_etiketi} (%{round(kelly_oran * 100, 1)})\n"
                   f"• Adet: {qty}"
               )
 
@@ -578,16 +682,25 @@ def multi_coin_tarama_dongusu():
 
 # --- 🚀 ANA ---
 if __name__ == "__main__":
-  print("🎬 SOL (3000$) & XRP (1000$) Sabit Pozisyon Polling Bot Başlatılıyor...")
-  print(" SOL: Pozisyon 3000$ (10x -> 300$ Marjin) | BB(12,1.15) Sq0.20 Vol(13,1.25) SL5.0% TP2.0%")
-  print(" XRP: Pozisyon 1000$ (10x -> 100$ Marjin) | BB(12,1.15) Sq0.10 Vol(14,1.10) SL5.0% TP5.0%")
+  print(
+      "🎬 SOL Dinamik & XRP Sabit Tam Kelly Polling Bot Başlatılıyor"
+      " (1000$ Ana Para | Başlangıç 300$ Marjin / 3000$ Poz)..."
+  )
+  print(
+      " SOL: Dinamik Tam Kelly (Başlangıç 300$ Marjin -> 3000$ Poz) |"
+      " BB(12,1.15) Sq0.20 Vol(13,1.25) SL5.0% TP2.0%"
+  )
+  print(
+      " XRP: Sabit Tam Kelly (WR55%, Kelly %10.0) |"
+      " BB(12,1.15) Sq0.10 Vol(14,1.10) SL5.0% TP5.0%"
+  )
 
   veri_guncelle_ve_klines_al()
 
   telegram_bildir(
-      "🚀 <b>SOL & XRP Sabit Pozisyon Bot Başlatıldı!</b>\n"
-      "• SOL: 3.000$ Pozisyon (10x / 300$ Marjin) | SL5% TP2%\n"
-      "• XRP: 1.000$ Pozisyon (10x / 100$ Marjin) | SL5% TP5%\n"
+      "🚀 <b>SOL Dinamik & XRP Sabit Tam Kelly Bot Başlatıldı!</b>\n"
+      "• SOL: Dinamik Tam Kelly (Başlangıç 300$ Marjin / 3000$ Poz) | SL5% TP2%\n"
+      "• XRP: Sabit Tam Kelly (%10.0) | SL5% TP5%\n"
       f"• Ana Para: {sanal_cuzdan['baslangic_sermaye']}$",
       reply_markup=inline_menu_olustur(),
   )
