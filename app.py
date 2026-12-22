@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Pairs Makas Bot (Tam Sürüm - Sabit Kelly Düzeltmeli)
+Pairs Makas Bot (Tam Sürüm - Telegram HTML Fallback & Sabit Kelly Düzeltmeli)
 Strateji: Makas (oran sapması) %2.5'i geçince pozisyon aç,
           tekrar %2.0'nin altına inince kapat.
 """
@@ -475,27 +475,55 @@ def makas_hesapla(pair_id: str) -> Optional[dict]:
 
 
 # ------------------------------------------------------------------
-# Telegram Bildirimleri ve Kontrol Paneli
+# Telegram Bildirimleri ve Kontrol Paneli (HTML Fallback + Retry)
 # ------------------------------------------------------------------
+def _html_etiketleri_temizle(metin: str) -> str:
+    return (
+        metin.replace("<b>", "")
+        .replace("</b>", "")
+        .replace("<code>", "")
+        .replace("</code>", "")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+    )
+
+
 def telegram_bildir(mesaj: str, reply_markup=None):
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
         return
-    try:
-        data = {
-            "chat_id": TELEGRAM_CHAT_ID,
-            "text": mesaj,
-            "parse_mode": "HTML",
-        }
-        if reply_markup:
-            data["reply_markup"] = reply_markup
-        requests.post(
-            f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
-            json=data,
-            proxies=PROXIES,
-            timeout=5,
-        )
-    except Exception as e:
-        print(f"❌ Telegram gönderim hatası: {e}")
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    for deneme in range(2):
+        try:
+            data = {
+                "chat_id": TELEGRAM_CHAT_ID,
+                "text": mesaj,
+                "parse_mode": "HTML",
+            }
+            if reply_markup:
+                data["reply_markup"] = reply_markup
+
+            resp = requests.post(url, json=data, proxies=PROXIES, timeout=10)
+            if resp.status_code == 200:
+                return
+
+            # HTML parse hatası (400) alınırsa etiketsiz düz metin olarak gönder
+            if resp.status_code == 400:
+                fallback_data = {
+                    "chat_id": TELEGRAM_CHAT_ID,
+                    "text": _html_etiketleri_temizle(mesaj),
+                }
+                if reply_markup:
+                    fallback_data["reply_markup"] = reply_markup
+                requests.post(
+                    url, json=fallback_data, proxies=PROXIES, timeout=10
+                )
+                return
+
+            print(f"⚠️ Telegram API yanıt kodu ({resp.status_code}): {resp.text}")
+        except Exception as e:
+            print(f"❌ Telegram gönderim hatası (deneme {deneme + 1}): {e}")
+            time.sleep(1.0)
 
 
 def callback_yanitla(query_id, text=None):
@@ -516,12 +544,7 @@ def callback_yanitla(query_id, text=None):
 
 
 def konsol_ve_telegram_bildir(mesaj: str):
-    temiz = (
-        mesaj.replace("<b>", "")
-        .replace("</b>", "")
-        .replace("<code>", "")
-        .replace("</code>", "")
-    )
+    temiz = _html_etiketleri_temizle(mesaj)
     print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {temiz}")
     telegram_bildir(mesaj)
 
@@ -675,7 +698,7 @@ def telegram_gelen_mesaj_dinleyici():
                         if text == "/start":
                             telegram_bildir(
                                 "🤖 <b>Pairs Makas Bot Kontrol Paneli Aktif!</b>\n"
-                                "Makas > %2.5 giriş → < %2.0 çıkış",
+                                "Makas &gt; %2.5 giriş → &lt; %2.0 çıkış",
                                 reply_markup=inline_menu_olustur(),
                             )
 
@@ -874,12 +897,12 @@ def pairs_tarama_dongusu():
                     with data_lock:
                         aktif_pozisyonlar[pair_id]["resmi_pnl"] = resmi_pnl
 
-                    # 1) Makas çıkış eşiği
+                    # 1) Makas çıkış eşiği (HTML güvenli '&lt;')
                     exit_thresh = profile.get("exit_thresh", config.EXIT_THRESH)
                     if abs_makas < exit_thresh:
                         pair_pozisyon_kapat(
                             pair_id,
-                            f"Makas < %{exit_thresh:.1f}",
+                            f"Makas &lt; %{exit_thresh:.1f}",
                             fiyat_a,
                             fiyat_b,
                             mum_ts,
@@ -1015,7 +1038,7 @@ if __name__ == "__main__":
 
     telegram_bildir(
         "🚀 <b>Pairs Makas Bot Başlatıldı!</b>\n"
-        f"• Strateji: Makas > %{config.ENTRY_THRESH} giriş → < %{config.EXIT_THRESH} çıkış\n"
+        f"• Strateji: Makas &gt; %{config.ENTRY_THRESH} giriş → &lt; %{config.EXIT_THRESH} çıkış\n"
         f"• Pair sayısı: {len(config.PAIRS)}\n"
         f"• Ana Para: {sanal_cuzdan['baslangic_sermaye']}$\n"
         f"• Kaldıraç: {config.KALDIRAC}x",
