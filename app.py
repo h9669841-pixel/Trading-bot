@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Pairs Makas Bot (Tam Sürüm)
+Pairs Makas Bot (Tam Sürüm - Sabit Kelly Düzeltmeli)
 Strateji: Makas (oran sapması) %2.5'i geçince pozisyon aç,
           tekrar %2.0'nin altına inince kapat.
 """
@@ -237,12 +237,7 @@ data_lock = threading.Lock()
 # ------------------------------------------------------------------
 def sabit_tam_kelly_marjin_hesapla(nakit_usdt: float, profile: dict) -> Tuple[float, float]:
     sl_pct = float(profile.get("stop_loss", 8.0))
-    beklenen_makas_kazanci = max(
-        0.5,
-        float(profile.get("entry_thresh", config.ENTRY_THRESH))
-        - float(profile.get("exit_thresh", config.EXIT_THRESH)),
-    )
-    tp_pct = min(float(profile.get("take_profit", 5.0)), beklenen_makas_kazanci * 2.0)
+    tp_pct = float(profile.get("take_profit", 5.0))
     wr_pct = float(profile.get("win_rate_pct", 70.0))
 
     if sl_pct <= 0.0 or tp_pct <= 0.0 or nakit_usdt <= 0.0:
@@ -521,7 +516,12 @@ def callback_yanitla(query_id, text=None):
 
 
 def konsol_ve_telegram_bildir(mesaj: str):
-    temiz = mesaj.replace("<b>", "").replace("</b>", "").replace("<code>", "").replace("</code>", "")
+    temiz = (
+        mesaj.replace("<b>", "")
+        .replace("</b>", "")
+        .replace("<code>", "")
+        .replace("</code>", "")
+    )
     print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {temiz}")
     telegram_bildir(mesaj)
 
