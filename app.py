@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Pairs Makas Bot (Güncellenmiş Sürüm)
+Pairs Makas Bot (Tam Sürüm)
 Strateji: Makas (oran sapması) %2.5'i geçince pozisyon aç,
           tekrar %2.0'nin altına inince kapat.
 """
@@ -237,7 +237,6 @@ data_lock = threading.Lock()
 # ------------------------------------------------------------------
 def sabit_tam_kelly_marjin_hesapla(nakit_usdt: float, profile: dict) -> Tuple[float, float]:
     sl_pct = float(profile.get("stop_loss", 8.0))
-    # Beklenen ortalama kazanç: makas daralması (~%0.5) veya tanımlı tp_pct'nin küçüğü
     beklenen_makas_kazanci = max(
         0.5,
         float(profile.get("entry_thresh", config.ENTRY_THRESH))
@@ -446,7 +445,6 @@ def makas_hesapla(pair_id: str) -> Optional[dict]:
     if not klines_a or not klines_b or fiyat_a <= 0 or fiyat_b <= 0:
         return None
 
-    # Mumları open_time (k[0]) üzerinden sözlüğe alıp ortak zaman damgalarını eşleştir
     map_a = {int(k[0]): float(k[4]) for k in klines_a}
     map_b = {int(k[0]): float(k[4]) for k in klines_b}
     ortak_ts = sorted(set(map_a.keys()) & set(map_b.keys()))
@@ -482,7 +480,7 @@ def makas_hesapla(pair_id: str) -> Optional[dict]:
 
 
 # ------------------------------------------------------------------
-# Bildirimler
+# Telegram Bildirimleri ve Kontrol Paneli
 # ------------------------------------------------------------------
 def telegram_bildir(mesaj: str, reply_markup=None):
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
@@ -523,7 +521,7 @@ def callback_yanitla(query_id, text=None):
 
 
 def konsol_ve_telegram_bildir(mesaj: str):
-    temiz = mesaj.replace("<b>", "").replace("</b>", "")
+    temiz = mesaj.replace("<b>", "").replace("</b>", "").replace("<code>", "").replace("</code>", "")
     print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {temiz}")
     telegram_bildir(mesaj)
 
@@ -533,11 +531,11 @@ def inline_menu_olustur():
         "inline_keyboard": [
             [
                 {"text": "📊 Bot Durumu", "callback_data": "cmd_durum"},
-                {"text": "💰 Cüzdan", "callback_data": "cmd_bakiye"},
+                {"text": "💰 Cüzdan Bakiyesi", "callback_data": "cmd_bakiye"},
             ],
             [
-                {"text": "▶️ Başlat", "callback_data": "cmd_baslat"},
-                {"text": "⏸️ Durdur", "callback_data": "cmd_durdur"},
+                {"text": "▶️ Botu Başlat", "callback_data": "cmd_baslat"},
+                {"text": "⏸️ Botu Durdur", "callback_data": "cmd_durdur"},
             ],
             [
                 {"text": "📈 Makas Raporu", "callback_data": "cmd_makas"},
@@ -547,36 +545,94 @@ def inline_menu_olustur():
 
 
 def durum_raporu_metni() -> str:
+    guncel_makas_bilgileri = {}
+    for pair_id in config.PAIRS:
+        guncel_makas_bilgileri[pair_id] = makas_hesapla(pair_id)
+
     with data_lock:
         durum_str = (
             "🟢 Pairs Makas Bot Aktif"
             if config.BOT_CALISIYOR
             else "🔴 Sistem Durduruldu"
         )
-        toplam_portfoy = toplam_varlik_hesapla()
+        nakit_bakiye = round(sanal_cuzdan["nakit_usdt"], 2)
+        toplam_portfoy = round(toplam_varlik_hesapla(), 2)
 
         rapor = (
             f"⚙️ <b>Pairs Makas Bot Raporu</b>\n"
             f"• Sistem: {durum_str}\n"
-            f"• Nakit: <b>{round(sanal_cuzdan['nakit_usdt'], 2)}$</b>\n"
-            f"• Toplam Varlık: <b>{round(toplam_portfoy, 2)}$</b>\n"
-            f"• Strateji: Makas > %{config.ENTRY_THRESH} giriş → < %{config.EXIT_THRESH} çıkış\n\n"
-            f"⚡ <b>Açık Pair Pozisyonları:</b>\n"
+            f"• Nakit Bakiye: <b>{nakit_bakiye}$</b>\n"
+            f"• Toplam Varlık: <b>{toplam_portfoy}$</b>\n\n"
+            f"⚡ <b>Açık İşlemler:</b>\n"
         )
+
         acik_var = False
         for pair_id, pos in aktif_pozisyonlar.items():
-            if pos["aktif"]:
-                acik_var = True
-                name = config.PAIRS[pair_id]["name"]
-                rapor += (
-                    f"• {name} | {pos['yon']}\n"
-                    f"  Giriş Makas: %{pos['giris_makas']:.2f} | "
-                    f"Marjin: {pos['marjin']}$ | "
-                    f"Net PNL: <b>{round(pos['resmi_pnl'], 3)}$</b>\n"
-                )
+            if not pos["aktif"]:
+                continue
+
+            acik_var = True
+            cfg = config.PAIRS[pair_id]
+            name = cfg["name"]
+            sym_a = cfg["a"].lower()
+            sym_b = cfg["b"].lower()
+            coin_a = cfg["a"].replace("USDT", "")
+            coin_b = cfg["b"].replace("USDT", "")
+
+            info = guncel_makas_bilgileri.get(pair_id)
+            if info:
+                anlik_a = info["fiyat_a"]
+                anlik_b = info["fiyat_b"]
+                su_anki_makas = info["makas_pct"]
+                su_anki_ratio = info["ratio"]
+            else:
+                anlik_a = piyasa_verileri[sym_a]["anlik_fiyat"]
+                anlik_b = piyasa_verileri[sym_b]["anlik_fiyat"]
+                su_anki_ratio = (anlik_a / anlik_b) if anlik_b > 0 else 0.0
+                su_anki_makas = pos["giris_makas"]
+
+            giris_a = pos["giris_fiyat_a"]
+            giris_b = pos["giris_fiyat_b"]
+            giris_makas = pos["giris_makas"]
+            giris_ratio = pos["giris_ratio"]
+
+            pnl_a = pos["adet_a"] * (anlik_a - giris_a)
+            pnl_b = pos["adet_b"] * (anlik_b - giris_b)
+            net_pnl = net_pnl_hesapla(pos, anlik_a, anlik_b)
+            pos["resmi_pnl"] = net_pnl
+
+            marjin = pos["marjin"]
+            poz_buyuklugu = round(marjin * config.KALDIRAC, 2)
+            pnl_yuzde = (net_pnl / poz_buyuklugu * 100.0) if poz_buyuklugu > 0 else 0.0
+
+            makas_farki = su_anki_makas - giris_makas
+            kapanan_makas = abs(giris_makas) - abs(su_anki_makas)
+            hedef_makas = cfg.get("exit_thresh", config.EXIT_THRESH)
+            cikisa_kalan = max(0.0, abs(su_anki_makas) - hedef_makas)
+            ratio_fark_pct = (
+                ((su_anki_ratio - giris_ratio) / giris_ratio) * 100.0
+                if giris_ratio > 0
+                else 0.0
+            )
+
+            yon_a = "LONG" if pos["adet_a"] > 0 else "SHORT"
+            yon_b = "LONG" if pos["adet_b"] > 0 else "SHORT"
+            pnl_isaret = "+" if net_pnl >= 0 else ""
+
+            rapor += (
+                f"• <b>{name}</b> | {pos['yon']} | Poz: <b>{poz_buyuklugu}$</b> | Marjin: {marjin}$\n"
+                f"  ├─ <b>{coin_a} ({yon_a}):</b> Giriş <code>{giris_a}</code> → Şu an <code>{anlik_a}</code> ({pnl_a:+.2f}$)\n"
+                f"  ├─ <b>{coin_b} ({yon_b}):</b> Giriş <code>{giris_b}</code> → Şu an <code>{anlik_b}</code> ({pnl_b:+.2f}$)\n"
+                f"  ├─ <b>Makas Farkı:</b> Giriş <code>%{giris_makas:+.2f}</code> → Şu an <code>%{su_anki_makas:+.2f}</code> "
+                f"(Değişim: <b>{makas_farki:+.2f}%</b> | Kapanan: <b>{kapanan_makas:+.2f}%</b> | Çıkışa kalan: %{cikisa_kalan:.2f})\n"
+                f"  ├─ <b>Ratio Farkı:</b> <code>{giris_ratio:.6f}</code> → <code>{su_anki_ratio:.6f}</code> ({ratio_fark_pct:+.2f}%)\n"
+                f"  └─ <b>Şu Anki Net PNL:</b> <b>{pnl_isaret}{round(net_pnl, 3)}$</b> ({pnl_yuzde:+.2f}% notional)\n\n"
+            )
+
         if not acik_var:
-            rapor += "Açık pozisyon yok."
-        return rapor
+            rapor += "Açık pozisyon bulunmuyor."
+
+        return rapor.strip()
 
 
 def makas_raporu_metni() -> str:
@@ -618,7 +674,7 @@ def telegram_gelen_mesaj_dinleyici():
                         text = message.get("text", "")
                         if text == "/start":
                             telegram_bildir(
-                                "🤖 <b>Pairs Makas Bot Paneli</b>\n"
+                                "🤖 <b>Pairs Makas Bot Kontrol Paneli Aktif!</b>\n"
                                 "Makas > %2.5 giriş → < %2.0 çıkış",
                                 reply_markup=inline_menu_olustur(),
                             )
@@ -645,23 +701,23 @@ def telegram_gelen_mesaj_dinleyici():
                                 kz = toplam - sanal_cuzdan["baslangic_sermaye"]
                             p_str = f"+{round(kz, 2)}$" if kz >= 0 else f"{round(kz, 2)}$"
                             telegram_bildir(
-                                f"💰 <b>Sanal Cüzdan</b>\n\n"
+                                f"💰 <b>Sanal Cüzdan Durumu</b>\n\n"
                                 f"• Ana Para: <b>{sanal_cuzdan['baslangic_sermaye']}$</b>\n"
-                                f"• Nakit: <b>{nakit}$</b>\n"
-                                f"• Toplam: <b>{toplam}$</b>\n"
+                                f"• Nakit Bakiye: <b>{nakit}$</b>\n"
+                                f"• Toplam Varlık: <b>{toplam}$</b>\n"
                                 f"• Net K/Z: <b>{p_str}</b>",
                                 reply_markup=inline_menu_olustur(),
                             )
                         elif data == "cmd_baslat":
                             bot_durumu_ayarla(True)
                             telegram_bildir(
-                                "🚀 Bot <b>aktif.</b>",
+                                "🚀 Bot tarama döngüsü <b>aktif.</b>",
                                 reply_markup=inline_menu_olustur(),
                             )
                         elif data == "cmd_durdur":
                             bot_durumu_ayarla(False)
                             telegram_bildir(
-                                "⏸️ Bot <b>durduruldu.</b>",
+                                "⏸️ Bot tarama döngüsü <b>durduruldu.</b>",
                                 reply_markup=inline_menu_olustur(),
                             )
                         elif data == "cmd_makas":
@@ -735,7 +791,7 @@ def pair_pozisyon_ac(
         f"• Giriş Makas: <b>%{makas_pct:+.2f}</b>\n"
         f"• Ratio: {ratio:.6f}\n"
         f"• A: {fiyat_a} | B: {fiyat_b}\n"
-        f"• Marjin: {marjin}$ | Notional: {round(notional, 2)}$ ({config.KALDIRAC}x)\n"
+        f"• Marjin: {marjin}$ | Poz: {round(notional, 2)}$ ({config.KALDIRAC}x)\n"
         f"• Kelly: %{kelly_oran*100:.1f}"
     )
     return True
@@ -752,7 +808,6 @@ def pair_pozisyon_kapat(
         resmi_pnl = net_pnl_hesapla(pos, fiyat_a, fiyat_b)
         marjin = pos["marjin"]
 
-        # Bakiyeye marjin + net PNL ekle (0'ın altına düşmesini engelle)
         sanal_cuzdan["nakit_usdt"] = max(
             0.0, sanal_cuzdan["nakit_usdt"] + marjin + resmi_pnl
         )
@@ -886,7 +941,6 @@ def pairs_tarama_dongusu():
                         if not coin_maruziyet_uygun_mu(profile["a"], profile["b"]):
                             continue
 
-                    # Makas pozitifse ratio yüksek -> SHORT_RATIO (Short A / Long B)
                     yon = "SHORT_RATIO" if makas_pct > 0 else "LONG_RATIO"
 
                     kelly_oran, marjin = kelly_marjin_hesapla(
