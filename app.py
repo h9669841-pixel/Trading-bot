@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Pairs Makas Bot (Tam Sürüm - 17 Parite, Giriş %3.5 / Çıkış %1.5)
-Strateji: Makas (oran sapması) %3.5'i geçince pozisyon aç,
-          tekrar %1.5'in altına inince kapat.
+Pairs Makas Bot (Tam Sürüm - 17 Parite, Giriş %3.5 / Çıkış %1.5 / Net +%1.0 Notional TP)
+Strateji: Makas (oran sapması) %3.5'i geçince pozisyon aç.
+          Net PNL +%1.0 notional'a ulaşırsa VEYA makas %1.5 altına inerse kapat.
 """
 
 from datetime import datetime
@@ -56,10 +56,11 @@ class PairsBotConfig:
         self.DINAMIK_PENCERE = 40
         self.DINAMIK_BASLANGIC_MARJIN = 150.0
 
-        # Makas strateji varsayılanları
+        # Makas ve TP strateji varsayılanları
         self.DEFAULT_WINDOW = 168            # 7 gün (saatlik)
         self.ENTRY_THRESH = 3.5              # % makas üstü giriş
         self.EXIT_THRESH = 1.5               # % makas altı çıkış
+        self.DEFAULT_TP_NOTIONAL = 1.0       # +%1.0 notional net kâr (5x'te +%5.0 marjin)
         self.MAX_HOLD_BARS = 500             # Maksimum açık kalma süresi (saat)
 
         # İzlenen 17 pair
@@ -75,7 +76,7 @@ class PairsBotConfig:
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 83.0,
                 "stop_loss": 8.0,
-                "take_profit": 6.0,
+                "take_profit": 1.0,
             },
             "TRX/INJ": {
                 "name": "TRX/INJ",
@@ -87,7 +88,7 @@ class PairsBotConfig:
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 84.0,
                 "stop_loss": 8.0,
-                "take_profit": 6.0,
+                "take_profit": 1.0,
             },
             "BTC/INJ": {
                 "name": "BTC/INJ",
@@ -99,7 +100,7 @@ class PairsBotConfig:
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 85.0,
                 "stop_loss": 8.0,
-                "take_profit": 6.0,
+                "take_profit": 1.0,
             },
             "BNB/INJ": {
                 "name": "BNB/INJ",
@@ -111,7 +112,7 @@ class PairsBotConfig:
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 79.0,
                 "stop_loss": 8.0,
-                "take_profit": 5.0,
+                "take_profit": 1.0,
             },
             "AVAX/INJ": {
                 "name": "AVAX/INJ",
@@ -123,7 +124,7 @@ class PairsBotConfig:
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 80.0,
                 "stop_loss": 8.0,
-                "take_profit": 5.0,
+                "take_profit": 1.0,
             },
             "XRP/ETH": {
                 "name": "XRP/ETH",
@@ -135,7 +136,7 @@ class PairsBotConfig:
                 "kelly_modu": "sabit_tam_kelly",
                 "win_rate_pct": 74.0,
                 "stop_loss": 7.0,
-                "take_profit": 5.0,
+                "take_profit": 1.0,
             },
             "XRP/BTC": {
                 "name": "XRP/BTC",
@@ -147,7 +148,7 @@ class PairsBotConfig:
                 "kelly_modu": "sabit_tam_kelly",
                 "win_rate_pct": 81.0,
                 "stop_loss": 7.0,
-                "take_profit": 5.0,
+                "take_profit": 1.0,
             },
             "LINK/BTC": {
                 "name": "LINK/BTC",
@@ -159,7 +160,7 @@ class PairsBotConfig:
                 "kelly_modu": "sabit_tam_kelly",
                 "win_rate_pct": 85.0,
                 "stop_loss": 7.0,
-                "take_profit": 5.0,
+                "take_profit": 1.0,
             },
             "BNB/ETH": {
                 "name": "BNB/ETH",
@@ -171,7 +172,7 @@ class PairsBotConfig:
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 70.0,
                 "stop_loss": 7.0,
-                "take_profit": 4.0,
+                "take_profit": 1.0,
             },
             "SOL/BTC": {
                 "name": "SOL/BTC",
@@ -183,7 +184,7 @@ class PairsBotConfig:
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 72.0,
                 "stop_loss": 8.0,
-                "take_profit": 5.0,
+                "take_profit": 1.0,
             },
             # --- Yeni Eklenen Pariteler ---
             "FIL/FLOW": {
@@ -196,7 +197,7 @@ class PairsBotConfig:
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 75.0,
                 "stop_loss": 8.0,
-                "take_profit": 5.0,
+                "take_profit": 1.0,
             },
             "AXS/FLOW": {
                 "name": "AXS/FLOW",
@@ -208,7 +209,7 @@ class PairsBotConfig:
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 75.0,
                 "stop_loss": 8.0,
-                "take_profit": 5.0,
+                "take_profit": 1.0,
             },
             "ETH/DOT": {
                 "name": "ETH/DOT",
@@ -220,7 +221,7 @@ class PairsBotConfig:
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 75.0,
                 "stop_loss": 8.0,
-                "take_profit": 5.0,
+                "take_profit": 1.0,
             },
             "NEAR/LTC": {
                 "name": "NEAR/LTC",
@@ -232,7 +233,7 @@ class PairsBotConfig:
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 75.0,
                 "stop_loss": 8.0,
-                "take_profit": 5.0,
+                "take_profit": 1.0,
             },
             "WIF/MKR": {
                 "name": "WIF/MKR",
@@ -244,7 +245,7 @@ class PairsBotConfig:
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 75.0,
                 "stop_loss": 8.0,
-                "take_profit": 5.0,
+                "take_profit": 1.0,
             },
             "ALGO/MKR": {
                 "name": "ALGO/MKR",
@@ -256,7 +257,7 @@ class PairsBotConfig:
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 75.0,
                 "stop_loss": 8.0,
-                "take_profit": 5.0,
+                "take_profit": 1.0,
             },
             "MKR/LDO": {
                 "name": "MKR/LDO",
@@ -268,7 +269,7 @@ class PairsBotConfig:
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 75.0,
                 "stop_loss": 8.0,
-                "take_profit": 5.0,
+                "take_profit": 1.0,
             },
         }
 
@@ -322,7 +323,7 @@ data_lock = threading.Lock()
 # ------------------------------------------------------------------
 def sabit_tam_kelly_marjin_hesapla(nakit_usdt: float, profile: dict) -> Tuple[float, float]:
     sl_pct = float(profile.get("stop_loss", 8.0))
-    tp_pct = float(profile.get("take_profit", 5.0))
+    tp_pct = float(profile.get("take_profit", config.DEFAULT_TP_NOTIONAL))
     wr_pct = float(profile.get("win_rate_pct", 70.0))
 
     if sl_pct <= 0.0 or tp_pct <= 0.0 or nakit_usdt <= 0.0:
@@ -712,6 +713,8 @@ def durum_raporu_metni() -> str:
             marjin = pos["marjin"]
             poz_buyuklugu = round(marjin * config.KALDIRAC, 2)
             pnl_yuzde = (net_pnl / poz_buyuklugu * 100.0) if poz_buyuklugu > 0 else 0.0
+            tp_hedef_pct = cfg.get("take_profit", config.DEFAULT_TP_NOTIONAL)
+            tp_hedef_dolar = round(poz_buyuklugu * (tp_hedef_pct / 100.0), 2)
 
             makas_farki = su_anki_makas - giris_makas
             kapanan_makas = abs(giris_makas) - abs(su_anki_makas)
@@ -734,6 +737,7 @@ def durum_raporu_metni() -> str:
                 f"  ├─ <b>Makas Farkı:</b> Giriş <code>%{giris_makas:+.2f}</code> → Şu an <code>%{su_anki_makas:+.2f}</code> "
                 f"(Değişim: <b>{makas_farki:+.2f}%</b> | Kapanan: <b>{kapanan_makas:+.2f}%</b> | Çıkışa kalan: %{cikisa_kalan:.2f})\n"
                 f"  ├─ <b>Ratio Farkı:</b> <code>{giris_ratio:.6f}</code> → <code>{su_anki_ratio:.6f}</code> ({ratio_fark_pct:+.2f}%)\n"
+                f"  ├─ <b>TP Hedefi:</b> <b>+%{tp_hedef_pct:.1f}</b> notional (<b>+{tp_hedef_dolar}$</b>)\n"
                 f"  └─ <b>Şu Anki Net PNL:</b> <b>{pnl_isaret}{round(net_pnl, 3)}$</b> ({pnl_yuzde:+.2f}% notional)\n\n"
             )
 
@@ -785,7 +789,8 @@ def telegram_gelen_mesaj_dinleyici():
                         if text == "/start":
                             telegram_bildir(
                                 "🤖 <b>Pairs Makas Bot Kontrol Paneli Aktif!</b>\n"
-                                f"Makas &gt; %{config.ENTRY_THRESH} giriş → &lt; %{config.EXIT_THRESH} çıkış",
+                                f"Makas &gt; %{config.ENTRY_THRESH} giriş → "
+                                f"TP +%{config.DEFAULT_TP_NOTIONAL} notional veya &lt; %{config.EXIT_THRESH} çıkış",
                                 reply_markup=inline_menu_olustur(),
                             )
 
@@ -896,12 +901,15 @@ def pair_pozisyon_ac(
         )
 
     name = profile["name"]
+    tp_pct = profile.get("take_profit", config.DEFAULT_TP_NOTIONAL)
+    tp_dolar = round(notional * (tp_pct / 100.0), 2)
     konsol_ve_telegram_bildir(
         f"🚀 <b>{name} {yon} Açıldı!</b>\n"
         f"• Giriş Makas: <b>%{makas_pct:+.2f}</b>\n"
         f"• Ratio: {ratio:.6f}\n"
         f"• A: {fiyat_a} | B: {fiyat_b}\n"
         f"• Marjin: {marjin}$ | Poz: {round(notional, 2)}$ ({config.KALDIRAC}x)\n"
+        f"• TP Hedefi: +%{tp_pct:.1f} notional (+{tp_dolar}$)\n"
         f"• Kelly: %{kelly_oran*100:.1f}"
     )
     return True
@@ -984,7 +992,34 @@ def pairs_tarama_dongusu():
                     with data_lock:
                         aktif_pozisyonlar[pair_id]["resmi_pnl"] = resmi_pnl
 
-                    # 1) Makas çıkış eşiği (HTML güvenli '&lt;')
+                    # Notional bazlı net PNL yüzdesi
+                    notional = pos["marjin"] * config.KALDIRAC
+                    pnl_pct = (resmi_pnl / notional) * 100.0 if notional > 0 else 0.0
+
+                    # 1) ÖNCELİK: Net +%1.0 Notional Take-Profit
+                    tp_hedef = profile.get("take_profit", config.DEFAULT_TP_NOTIONAL)
+                    if pnl_pct >= tp_hedef:
+                        pair_pozisyon_kapat(
+                            pair_id,
+                            f"Take-Profit (Notional +{pnl_pct:.2f}%)",
+                            fiyat_a,
+                            fiyat_b,
+                            mum_ts,
+                        )
+                        continue
+
+                    # 2) Notional bazlı Stop-Loss
+                    if pnl_pct <= -profile.get("stop_loss", 8.0):
+                        pair_pozisyon_kapat(
+                            pair_id,
+                            f"Stop-Loss (Notional {pnl_pct:.2f}%)",
+                            fiyat_a,
+                            fiyat_b,
+                            mum_ts,
+                        )
+                        continue
+
+                    # 3) Makas çıkış eşiği (HTML güvenli '&lt;')
                     exit_thresh = profile.get("exit_thresh", config.EXIT_THRESH)
                     if abs_makas < exit_thresh:
                         pair_pozisyon_kapat(
@@ -996,31 +1031,7 @@ def pairs_tarama_dongusu():
                         )
                         continue
 
-                    # 2) Notional bazlı SL / TP hesabı
-                    notional = pos["marjin"] * config.KALDIRAC
-                    pnl_pct = (resmi_pnl / notional) * 100.0 if notional > 0 else 0.0
-
-                    if pnl_pct <= -profile.get("stop_loss", 8.0):
-                        pair_pozisyon_kapat(
-                            pair_id,
-                            f"Stop-Loss (Notional {pnl_pct:.2f}%)",
-                            fiyat_a,
-                            fiyat_b,
-                            mum_ts,
-                        )
-                        continue
-
-                    if pnl_pct >= profile.get("take_profit", 6.0):
-                        pair_pozisyon_kapat(
-                            pair_id,
-                            f"Take-Profit (Notional +{pnl_pct:.2f}%)",
-                            fiyat_a,
-                            fiyat_b,
-                            mum_ts,
-                        )
-                        continue
-
-                    # 3) MAX_HOLD_BARS zaman aşımı kontrolü
+                    # 4) MAX_HOLD_BARS zaman aşımı kontrolü
                     if pos.get("giris_zamani") is not None:
                         gecen_saat = (
                             datetime.now() - pos["giris_zamani"]
@@ -1111,7 +1122,10 @@ def periyodik_konsol_rapor_dongusu():
 if __name__ == "__main__":
     print("=" * 60)
     print("🎬 Pairs Makas Bot Başlatılıyor")
-    print(f"   Strateji: Makas > %{config.ENTRY_THRESH} giriş → < %{config.EXIT_THRESH} çıkış")
+    print(
+        f"   Strateji: Makas > %{config.ENTRY_THRESH} giriş → "
+        f"TP +%{config.DEFAULT_TP_NOTIONAL} notional veya < %{config.EXIT_THRESH} çıkış"
+    )
     print(f"   Pair sayısı: {len(config.PAIRS)}")
     print(f"   Ana para: {sanal_cuzdan['baslangic_sermaye']}$")
     print(f"   Kaldıraç: {config.KALDIRAC}x | Kelly fraksiyon: {config.KELLY_FRAKSIYON}")
@@ -1119,13 +1133,16 @@ if __name__ == "__main__":
     print("=" * 60)
 
     for pid, p in config.PAIRS.items():
-        print(f"  • {p['name']} | window={p['window']} | WR≈%{p['win_rate_pct']}")
+        print(
+            f"  • {p['name']} | window={p['window']} | TP=+%{p['take_profit']} | WR≈%{p['win_rate_pct']}"
+        )
 
     veri_guncelle_ve_klines_al()
 
     telegram_bildir(
         "🚀 <b>Pairs Makas Bot Başlatıldı!</b>\n"
-        f"• Strateji: Makas &gt; %{config.ENTRY_THRESH} giriş → &lt; %{config.EXIT_THRESH} çıkış\n"
+        f"• Strateji: Makas &gt; %{config.ENTRY_THRESH} giriş → "
+        f"TP +%{config.DEFAULT_TP_NOTIONAL} notional veya &lt; %{config.EXIT_THRESH} çıkış\n"
         f"• Pair sayısı: {len(config.PAIRS)}\n"
         f"• Ana Para: {sanal_cuzdan['baslangic_sermaye']}$\n"
         f"• Kaldıraç: {config.KALDIRAC}x",
