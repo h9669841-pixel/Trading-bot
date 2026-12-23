@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Pairs Makas Bot (Tam Sürüm - Giriş %3.5 / Çıkış %1.5 Güncel)
+Pairs Makas Bot (Tam Sürüm - 17 Parite, Giriş %3.5 / Çıkış %1.5)
 Strateji: Makas (oran sapması) %3.5'i geçince pozisyon aç,
           tekrar %1.5'in altına inince kapat.
 """
@@ -40,7 +40,7 @@ class PairsBotConfig:
         self.TIMEFRAME = "1h"
         self.KALDIRAC = 5                    # Pair için muhafazakar kaldıraç
         self.BOT_CALISIYOR = True
-        self.POLLING_PERIYODU = 15.0         # saniye
+        self.POLLING_PERIYODU = 20.0         # 19 coin için esnetilmiş saniye
         self.TARAMA_PERIYODU = 10.0
 
         # Komisyon ve risk limitleri
@@ -56,13 +56,13 @@ class PairsBotConfig:
         self.DINAMIK_PENCERE = 40
         self.DINAMIK_BASLANGIC_MARJIN = 150.0
 
-        # Makas strateji varsayılanları (GÜNCEL)
+        # Makas strateji varsayılanları
         self.DEFAULT_WINDOW = 168            # 7 gün (saatlik)
         self.ENTRY_THRESH = 3.5              # % makas üstü giriş
         self.EXIT_THRESH = 1.5               # % makas altı çıkış
         self.MAX_HOLD_BARS = 500             # Maksimum açık kalma süresi (saat)
 
-        # Backtest'te en iyi sonuç veren pair'ler
+        # İzlenen 17 pair
         # stop_loss ve take_profit değerleri NOTIONAL (marjin * kaldıraç) bazındadır.
         self.PAIRS = {
             "TRX/AVAX": {
@@ -182,6 +182,91 @@ class PairsBotConfig:
                 "exit_thresh": 1.5,
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 72.0,
+                "stop_loss": 8.0,
+                "take_profit": 5.0,
+            },
+            # --- Yeni Eklenen Pariteler ---
+            "FIL/FLOW": {
+                "name": "FIL/FLOW",
+                "a": "FILUSDT",
+                "b": "FLOWUSDT",
+                "window": 168,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
+                "kelly_modu": "dinamik_tam_kelly",
+                "win_rate_pct": 75.0,
+                "stop_loss": 8.0,
+                "take_profit": 5.0,
+            },
+            "AXS/FLOW": {
+                "name": "AXS/FLOW",
+                "a": "AXSUSDT",
+                "b": "FLOWUSDT",
+                "window": 168,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
+                "kelly_modu": "dinamik_tam_kelly",
+                "win_rate_pct": 75.0,
+                "stop_loss": 8.0,
+                "take_profit": 5.0,
+            },
+            "ETH/DOT": {
+                "name": "ETH/DOT",
+                "a": "ETHUSDT",
+                "b": "DOTUSDT",
+                "window": 168,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
+                "kelly_modu": "dinamik_tam_kelly",
+                "win_rate_pct": 75.0,
+                "stop_loss": 8.0,
+                "take_profit": 5.0,
+            },
+            "NEAR/LTC": {
+                "name": "NEAR/LTC",
+                "a": "NEARUSDT",
+                "b": "LTCUSDT",
+                "window": 168,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
+                "kelly_modu": "dinamik_tam_kelly",
+                "win_rate_pct": 75.0,
+                "stop_loss": 8.0,
+                "take_profit": 5.0,
+            },
+            "WIF/MKR": {
+                "name": "WIF/MKR",
+                "a": "WIFUSDT",
+                "b": "MKRUSDT",
+                "window": 168,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
+                "kelly_modu": "dinamik_tam_kelly",
+                "win_rate_pct": 75.0,
+                "stop_loss": 8.0,
+                "take_profit": 5.0,
+            },
+            "ALGO/MKR": {
+                "name": "ALGO/MKR",
+                "a": "ALGOUSDT",
+                "b": "MKRUSDT",
+                "window": 168,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
+                "kelly_modu": "dinamik_tam_kelly",
+                "win_rate_pct": 75.0,
+                "stop_loss": 8.0,
+                "take_profit": 5.0,
+            },
+            "MKR/LDO": {
+                "name": "MKR/LDO",
+                "a": "MKRUSDT",
+                "b": "LDOUSDT",
+                "window": 168,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
+                "kelly_modu": "dinamik_tam_kelly",
+                "win_rate_pct": 75.0,
                 "stop_loss": 8.0,
                 "take_profit": 5.0,
             },
