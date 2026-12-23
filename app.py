@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Pairs Makas Bot (Tam Sürüm - Telegram HTML Fallback & Sabit Kelly Düzeltmeli)
-Strateji: Makas (oran sapması) %2.5'i geçince pozisyon aç,
-          tekrar %2.0'nin altına inince kapat.
+Pairs Makas Bot (Tam Sürüm - Giriş %3.5 / Çıkış %1.5 Güncel)
+Strateji: Makas (oran sapması) %3.5'i geçince pozisyon aç,
+          tekrar %1.5'in altına inince kapat.
 """
 
 from datetime import datetime
@@ -56,10 +56,10 @@ class PairsBotConfig:
         self.DINAMIK_PENCERE = 40
         self.DINAMIK_BASLANGIC_MARJIN = 150.0
 
-        # Makas strateji varsayılanları
+        # Makas strateji varsayılanları (GÜNCEL)
         self.DEFAULT_WINDOW = 168            # 7 gün (saatlik)
-        self.ENTRY_THRESH = 2.5              # % makas üstü giriş
-        self.EXIT_THRESH = 2.0               # % makas altı çıkış
+        self.ENTRY_THRESH = 3.5              # % makas üstü giriş
+        self.EXIT_THRESH = 1.5               # % makas altı çıkış
         self.MAX_HOLD_BARS = 500             # Maksimum açık kalma süresi (saat)
 
         # Backtest'te en iyi sonuç veren pair'ler
@@ -70,8 +70,8 @@ class PairsBotConfig:
                 "a": "TRXUSDT",
                 "b": "AVAXUSDT",
                 "window": 168,
-                "entry_thresh": 2.5,
-                "exit_thresh": 2.0,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 83.0,
                 "stop_loss": 8.0,
@@ -82,8 +82,8 @@ class PairsBotConfig:
                 "a": "TRXUSDT",
                 "b": "INJUSDT",
                 "window": 336,
-                "entry_thresh": 2.5,
-                "exit_thresh": 2.0,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 84.0,
                 "stop_loss": 8.0,
@@ -94,8 +94,8 @@ class PairsBotConfig:
                 "a": "BTCUSDT",
                 "b": "INJUSDT",
                 "window": 336,
-                "entry_thresh": 2.5,
-                "exit_thresh": 2.0,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 85.0,
                 "stop_loss": 8.0,
@@ -106,8 +106,8 @@ class PairsBotConfig:
                 "a": "BNBUSDT",
                 "b": "INJUSDT",
                 "window": 168,
-                "entry_thresh": 2.5,
-                "exit_thresh": 2.0,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 79.0,
                 "stop_loss": 8.0,
@@ -118,8 +118,8 @@ class PairsBotConfig:
                 "a": "AVAXUSDT",
                 "b": "INJUSDT",
                 "window": 168,
-                "entry_thresh": 2.5,
-                "exit_thresh": 2.0,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 80.0,
                 "stop_loss": 8.0,
@@ -130,8 +130,8 @@ class PairsBotConfig:
                 "a": "XRPUSDT",
                 "b": "ETHUSDT",
                 "window": 336,
-                "entry_thresh": 2.5,
-                "exit_thresh": 2.0,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
                 "kelly_modu": "sabit_tam_kelly",
                 "win_rate_pct": 74.0,
                 "stop_loss": 7.0,
@@ -142,8 +142,8 @@ class PairsBotConfig:
                 "a": "XRPUSDT",
                 "b": "BTCUSDT",
                 "window": 336,
-                "entry_thresh": 2.5,
-                "exit_thresh": 2.0,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
                 "kelly_modu": "sabit_tam_kelly",
                 "win_rate_pct": 81.0,
                 "stop_loss": 7.0,
@@ -154,8 +154,8 @@ class PairsBotConfig:
                 "a": "LINKUSDT",
                 "b": "BTCUSDT",
                 "window": 336,
-                "entry_thresh": 2.5,
-                "exit_thresh": 2.0,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
                 "kelly_modu": "sabit_tam_kelly",
                 "win_rate_pct": 85.0,
                 "stop_loss": 7.0,
@@ -166,8 +166,8 @@ class PairsBotConfig:
                 "a": "BNBUSDT",
                 "b": "ETHUSDT",
                 "window": 168,
-                "entry_thresh": 2.5,
-                "exit_thresh": 2.0,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 70.0,
                 "stop_loss": 7.0,
@@ -178,8 +178,8 @@ class PairsBotConfig:
                 "a": "SOLUSDT",
                 "b": "BTCUSDT",
                 "window": 168,
-                "entry_thresh": 2.5,
-                "exit_thresh": 2.0,
+                "entry_thresh": 3.5,
+                "exit_thresh": 1.5,
                 "kelly_modu": "dinamik_tam_kelly",
                 "win_rate_pct": 72.0,
                 "stop_loss": 8.0,
@@ -660,15 +660,17 @@ def durum_raporu_metni() -> str:
 
 def makas_raporu_metni() -> str:
     satirlar = ["📊 <b>Güncel Makas Durumu</b>\n"]
-    for pair_id in config.PAIRS:
+    for pair_id, cfg in config.PAIRS.items():
         info = makas_hesapla(pair_id)
-        name = config.PAIRS[pair_id]["name"]
+        name = cfg["name"]
         if info is None:
             satirlar.append(f"• {name}: veri yok")
             continue
         m = info["makas_pct"]
         abs_m = info["abs_makas"]
-        emoji = "🔴" if abs_m >= 2.5 else ("🟡" if abs_m >= 2.0 else "🟢")
+        entry_t = cfg.get("entry_thresh", config.ENTRY_THRESH)
+        exit_t = cfg.get("exit_thresh", config.EXIT_THRESH)
+        emoji = "🔴" if abs_m >= entry_t else ("🟡" if abs_m >= exit_t else "🟢")
         satirlar.append(
             f"{emoji} {name}: <b>%{m:+.2f}</b> (abs %{abs_m:.2f})"
         )
@@ -698,7 +700,7 @@ def telegram_gelen_mesaj_dinleyici():
                         if text == "/start":
                             telegram_bildir(
                                 "🤖 <b>Pairs Makas Bot Kontrol Paneli Aktif!</b>\n"
-                                "Makas &gt; %2.5 giriş → &lt; %2.0 çıkış",
+                                f"Makas &gt; %{config.ENTRY_THRESH} giriş → &lt; %{config.EXIT_THRESH} çıkış",
                                 reply_markup=inline_menu_olustur(),
                             )
 
@@ -1024,7 +1026,7 @@ def periyodik_konsol_rapor_dongusu():
 if __name__ == "__main__":
     print("=" * 60)
     print("🎬 Pairs Makas Bot Başlatılıyor")
-    print("   Strateji: Makas > %2.5 giriş → < %2.0 çıkış")
+    print(f"   Strateji: Makas > %{config.ENTRY_THRESH} giriş → < %{config.EXIT_THRESH} çıkış")
     print(f"   Pair sayısı: {len(config.PAIRS)}")
     print(f"   Ana para: {sanal_cuzdan['baslangic_sermaye']}$")
     print(f"   Kaldıraç: {config.KALDIRAC}x | Kelly fraksiyon: {config.KELLY_FRAKSIYON}")
