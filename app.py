@@ -78,6 +78,7 @@ for sym in config.PROFILES.keys():
 
 data_lock = threading.Lock()
 _last_error_log = {}
+_last_skip_log = {}
 
 
 def throttled_error_log(key: str, msg: str, interval_sec: float = 30.0):
@@ -86,6 +87,16 @@ def throttled_error_log(key: str, msg: str, interval_sec: float = 30.0):
   if now - last >= interval_sec:
     _last_error_log[key] = now
     print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {msg}")
+
+
+def throttled_skip_bildir(key: str, msg: str, interval_sec: float = 900.0):
+  """Atlanan işlemleri sadece konsola yazar (spam önlemeli)."""
+  now = time.monotonic()
+  last = _last_skip_log.get(key, 0.0)
+  if now - last >= interval_sec:
+    _last_skip_log[key] = now
+    temiz_mesaj = re.sub(r"<[^>]+>", "", msg)
+    print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {temiz_mesaj}")
 
 
 def bot_aktif_mi():
@@ -277,12 +288,13 @@ def durum_raporu_metni():
 
 def telegram_gelen_mesaj_dinleyici():
   offset = None
+  session = requests.Session()
   while True:
     try:
       url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/getUpdates"
-      params = {"timeout": 10, "offset": offset}
-      response = requests.get(
-          url, params=params, proxies=PROXIES, timeout=15
+      params = {"timeout": 20, "offset": offset}
+      response = session.get(
+          url, params=params, proxies=PROXIES, timeout=(10, 30)
       ).json()
       if response.get("ok") and response.get("result"):
         for update in response["result"]:
@@ -333,6 +345,10 @@ def telegram_gelen_mesaj_dinleyici():
               telegram_bildir(
                   "⏸️ Bot <b>durduruldu.</b>", reply_markup=inline_menu_olustur()
               )
+    except requests.exceptions.ConnectionError:
+      session.close()
+      session = requests.Session()
+      time.sleep(3)
     except Exception as e:
       throttled_error_log("tg_poll", f"⚠️ Telegram hata: {e}")
       time.sleep(5)
@@ -418,7 +434,9 @@ def hizli_pozisyon_takip_dongusu():
               pnl = (giris - cikis) * adet
 
           if kapat:
-            kapatilacaklar.append((p["id"], yon, p["scale_level"], marjin, pnl, kapat))
+            kapatilacaklar.append(
+                (p["id"], yon, p["scale_level"], marjin, pnl, kapat)
+            )
           else:
             pnl_guncellemeleri[p["id"]] = pnl
 
@@ -476,6 +494,7 @@ def multi_coin_tarama_dongusu():
         qty_dec = int(profile.get("qty_decimals", 2))
         yon_str = "LONG" if sinyal == "BUY" else "SHORT"
         acilan_bilgi = None
+        atlama_bilgi = None
 
         with data_lock:
           if son_islem_mum_ts.get(symbol) == kapanmis_mum_ts:
@@ -483,53 +502,82 @@ def multi_coin_tarama_dongusu():
 
           legs = aktif_pozisyonlar[symbol]
           if any(p["yon"] == yon_str for p in legs):
-            continue
+            atlama_bilgi = (
+                f"{symbol}_same_{yon_str}",
+                f"⏭️ <b>{coin_adi} ({yon_str}) Atlandı</b>\n• Neden: Aynı yönde zaten açık pozisyon var.",
+            )
+          else:
+            mevcut_scale = max((p["scale_level"] for p in legs), default=0)
+            new_level = mevcut_scale + 1
+            if new_level > config.MAX_SCALE_LEVEL:
+              atlama_bilgi = (
+                  f"{symbol}_max_scale",
+                  f"⏭️ <b>{coin_adi} ({yon_str}) Atlandı</b>\n• Neden: Maksimum scale seviyesine ({config.MAX_SCALE_LEVEL}x) ulaşıldı.",
+              )
+            else:
+              nakit = sanal_cuzdan["nakit_usdt"]
+              toplam_m = toplam_marjin(symbol)
+              max_sembol_marjin = (
+                  sanal_cuzdan["baslangic_sermaye"] * config.MAX_MARJIN_ORANI
+              )
 
-          mevcut_scale = max((p["scale_level"] for p in legs), default=0)
-          new_level = mevcut_scale + 1
-          if new_level > config.MAX_SCALE_LEVEL:
-            continue
+              istenen_marjin = round(config.BASLANGIC_MARJIN * new_level, 2)
+              if toplam_m + istenen_marjin > max_sembol_marjin:
+                istenen_marjin = round(
+                    max(0.0, max_sembol_marjin - toplam_m), 2
+                )
 
-          nakit = sanal_cuzdan["nakit_usdt"]
-          toplam_m = toplam_marjin(symbol)
-          max_sembol_marjin = sanal_cuzdan["baslangic_sermaye"] * config.MAX_MARJIN_ORANI
+              if istenen_marjin < config.MIN_MARJIN:
+                atlama_bilgi = (
+                    f"{symbol}_min_marjin",
+                    f"⏭️ <b>{coin_adi} ({yon_str}) Atlandı</b>\n"
+                    f"• Neden: Coin başı marjin limiti doldu (Kalan: {istenen_marjin}$, Min: {config.MIN_MARJIN}$).",
+                )
+              elif istenen_marjin > nakit:
+                atlama_bilgi = (
+                    f"{symbol}_no_cash",
+                    f"⏭️ <b>{coin_adi} ({yon_str}) Atlandı</b>\n"
+                    f"• Neden: Yetersiz nakit (Gereken: {istenen_marjin}$, Mevcut: {round(nakit, 2)}$).",
+                )
+              else:
+                pozisyon_usdt = round(istenen_marjin * config.KALDIRAC, 2)
+                qty = round(pozisyon_usdt / anlik, qty_dec)
+                if qty <= 0:
+                  atlama_bilgi = (
+                      f"{symbol}_qty_zero",
+                      f"⏭️ <b>{coin_adi} ({yon_str}) Atlandı</b>\n• Neden: Hesaplanan adet 0 çıktı (Fiyat: {anlik}).",
+                  )
+                else:
+                  sanal_cuzdan["nakit_usdt"] -= istenen_marjin
+                  yeni_leg = {
+                      "id": f"{symbol}_{time.time_ns()}",
+                      "yon": yon_str,
+                      "adet": qty,
+                      "giris_fiyati": anlik,
+                      "marjin": istenen_marjin,
+                      "scale_level": new_level,
+                      "resmi_pnl": 0.0,
+                      "acilis_ts": time.time(),
+                  }
+                  aktif_pozisyonlar[symbol].append(yeni_leg)
+                  son_islem_mum_ts[symbol] = kapanmis_mum_ts
+                  acilan_bilgi = (
+                      yon_str,
+                      new_level,
+                      istenen_marjin,
+                      pozisyon_usdt,
+                      qty,
+                      len(aktif_pozisyonlar[symbol]),
+                  )
 
-          istenen_marjin = round(config.BASLANGIC_MARJIN * new_level, 2)
-          if toplam_m + istenen_marjin > max_sembol_marjin:
-            istenen_marjin = round(max(0.0, max_sembol_marjin - toplam_m), 2)
-
-          if istenen_marjin < config.MIN_MARJIN or istenen_marjin > nakit:
-            continue
-
-          pozisyon_usdt = round(istenen_marjin * config.KALDIRAC, 2)
-          qty = round(pozisyon_usdt / anlik, qty_dec)
-          if qty <= 0:
-            continue
-
-          sanal_cuzdan["nakit_usdt"] -= istenen_marjin
-          yeni_leg = {
-              "id": f"{symbol}_{time.time_ns()}",
-              "yon": yon_str,
-              "adet": qty,
-              "giris_fiyati": anlik,
-              "marjin": istenen_marjin,
-              "scale_level": new_level,
-              "resmi_pnl": 0.0,
-              "acilis_ts": time.time(),
-          }
-          aktif_pozisyonlar[symbol].append(yeni_leg)
-          son_islem_mum_ts[symbol] = kapanmis_mum_ts
-          acilan_bilgi = (
-              yon_str,
-              new_level,
-              istenen_marjin,
-              pozisyon_usdt,
-              qty,
-              len(aktif_pozisyonlar[symbol]),
-          )
+        if atlama_bilgi:
+          skip_key, skip_msg = atlama_bilgi
+          throttled_skip_bildir(skip_key, skip_msg)
 
         if acilan_bilgi:
-          yon_str, new_level, istenen_marjin, pozisyon_usdt, qty, leg_sayisi = acilan_bilgi
+          yon_str, new_level, istenen_marjin, pozisyon_usdt, qty, leg_sayisi = (
+              acilan_bilgi
+          )
           konsol_ve_telegram_bildir(
               f"🚀 <b>{coin_adi} {sinyal} Eklendi (Hedge)</b>\n"
               f"• Yön: {yon_str} | Scale: {new_level}x\n"
@@ -549,7 +597,11 @@ if __name__ == "__main__":
   print("🎬 Hedge Reverse Scaling Bot (Sadece Bollinger Band) Başlatılıyor...")
   print("• Strateji: Sadece BB kırılımı (Length:12, Mult:1.2, Offset:4, SMA)")
   print("• Pozisyon: Hedge (ters sinyalde kapatmadan ekle, 1x→4x)")
-  print("• İlk Marjin: 150$ | Kaldıraç: 10x | Max Sembol Marjin: %50")
+  print(
+      f"• İlk Marjin: {config.BASLANGIC_MARJIN}$ | Kaldıraç:"
+      f" {config.KALDIRAC}x | Max Sembol Marjin:"
+      f" %{int(config.MAX_MARJIN_ORANI * 100)}"
+  )
   print("• Coinler: SOL ADA ALGO UNI XRP NEAR AAVE LINK VET ETH")
 
   veri_guncelle_ve_klines_al()
@@ -558,8 +610,8 @@ if __name__ == "__main__":
       "🚀 <b>Hedge BB Bot Başlatıldı!</b>\n"
       "• Sadece Bollinger Band (12, 1.2, Offset: 4, SMA)\n"
       "• Hedge Reverse Scaling (kapatmadan ekle)\n"
-      "• İlk Marjin: 150$ | Scale 1x→4x\n"
-      f"• Ana Para: {sanal_cuzdan['baslangic_sermaye']}$",
+      f"• İlk Marjin: {config.BASLANGIC_MARJIN}$ | Scale 1x→4x | Max: %{int(config.MAX_MARJIN_ORANI * 100)}\n"
+      f"• TP: %{config.TAKE_PROFIT} | Ana Para: {sanal_cuzdan['baslangic_sermaye']}$",
       reply_markup=inline_menu_olustur(),
   )
 
