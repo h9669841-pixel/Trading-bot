@@ -44,8 +44,8 @@ class MultiBotConfig:
     self.BB_LEN = 12
     self.BB_MULT = 1.2
     self.BB_OFFSET = 4
-    self.TAKE_PROFIT = 1.0
-    self.TOPLAM_TP_USDT = 1.5  # İki leg'in toplam PNL'si +1.5$ olunca hepsini kapat
+    self.TAKE_PROFIT = None  # Tekil % TP kapalı
+    self.TOPLAM_TP_USDT = 1.5  # 1 veya daha fazla leg'in toplam PNL'si +1.5$ olunca kapat
 
     # En yüksek hacimli 50 coin (USDT pariteleri)
     self.PROFILES = {
@@ -420,7 +420,7 @@ def periyodik_konsol_rapor_dongusu():
         print("-" * 40)
 
 
-# --- 🚀 TP & TOPLAM HEDGE TP TAKİP ---
+# --- 🚀 TOPLAM TP TAKİP (Tek leg veya 2+ leg >= +1.5$) ---
 def hizli_pozisyon_takip_dongusu():
   while True:
     try:
@@ -445,70 +445,39 @@ def hizli_pozisyon_takip_dongusu():
         if not klines or anlik <= 0:
           continue
 
-        son_mum = klines[-1]
-        mum_high = float(son_mum[2])
-        mum_low = float(son_mum[3])
         coin_adi = profile["name"]
-
         pnl_guncellemeleri = {}
         kapatilacaklar = []
+        toplam_leg_pnl = 0.0
 
-        # 1) Tekil leg TP kontrolü
+        # Her leg'in anlık PNL'sini hesapla
         for p in legs_snapshot:
           yon = p["yon"]
           giris = p["giris_fiyati"]
           adet = p["adet"]
-          marjin = p["marjin"]
 
           if yon == "LONG":
-            pnl = (anlik - giris) * adet
-            en_iyi = ((mum_high - giris) / giris) * 100
+            p_pnl = (anlik - giris) * adet
           else:
-            pnl = (giris - anlik) * adet
-            en_iyi = ((giris - mum_low) / giris) * 100
+            p_pnl = (giris - anlik) * adet
 
-          kapat = None
-          if en_iyi >= config.TAKE_PROFIT:
-            kapat = f"TP (+%{config.TAKE_PROFIT})"
-            if yon == "LONG":
-              cikis = max(anlik, giris * (1 + config.TAKE_PROFIT / 100))
-              pnl = (cikis - giris) * adet
-            else:
-              cikis = min(anlik, giris * (1 - config.TAKE_PROFIT / 100))
-              pnl = (giris - cikis) * adet
+          pnl_guncellemeleri[p["id"]] = p_pnl
+          toplam_leg_pnl += p_pnl
 
-          if kapat:
-            kapatilacaklar.append(
-                (p["id"], yon, p["scale_level"], marjin, pnl, kapat)
-            )
-          else:
-            pnl_guncellemeleri[p["id"]] = pnl
-
-        # 2) İki leg (LONG ve SHORT) açıkken Toplam PNL >= +1.5$ ise hepsini kapat
-        if len(legs_snapshot) >= 2:
-          toplam_leg_pnl = 0.0
-          gecici_pnller = {}
-          for p in legs_snapshot:
-            if p["yon"] == "LONG":
-              p_pnl = (anlik - p["giris_fiyati"]) * p["adet"]
-            else:
-              p_pnl = (p["giris_fiyati"] - anlik) * p["adet"]
-            toplam_leg_pnl += p_pnl
-            gecici_pnller[p["id"]] = p_pnl
-
-          if toplam_leg_pnl >= config.TOPLAM_TP_USDT:
-            kapatilacaklar = [
-                (
-                    p["id"],
-                    p["yon"],
-                    p["scale_level"],
-                    p["marjin"],
-                    gecici_pnller[p["id"]],
-                    f"TOPLAM HEDGE TP (+{round(toplam_leg_pnl, 2)}$)",
-                )
-                for p in legs_snapshot
-            ]
-            pnl_guncellemeleri = {}
+        # 1 veya daha fazla leg açıkken Toplam PNL >= +1.5$ ise hepsini kapat
+        if len(legs_snapshot) >= 1 and toplam_leg_pnl >= config.TOPLAM_TP_USDT:
+          kapatilacaklar = [
+              (
+                  p["id"],
+                  p["yon"],
+                  p["scale_level"],
+                  p["marjin"],
+                  pnl_guncellemeleri[p["id"]],
+                  f"TOPLAM TP (+{round(toplam_leg_pnl, 2)}$)",
+              )
+              for p in legs_snapshot
+          ]
+          pnl_guncellemeleri = {}
 
         kapatilan_idler = {item[0] for item in kapatilacaklar}
 
@@ -672,10 +641,7 @@ if __name__ == "__main__":
       f" {config.KALDIRAC}x | Max Sembol Marjin:"
       f" %{int(config.MAX_MARJIN_ORANI * 100)}"
   )
-  print(
-      f"• Tekil TP: %{config.TAKE_PROFIT} | Toplam Hedge TP:"
-      f" +{config.TOPLAM_TP_USDT}$"
-  )
+  print(f"• Toplam TP (1+ leg): +{config.TOPLAM_TP_USDT}$")
   print(f"• Toplam Coin Sayısı: {len(config.PROFILES)}")
 
   veri_guncelle_ve_klines_al()
@@ -685,7 +651,7 @@ if __name__ == "__main__":
       "• Sadece Bollinger Band (12, 1.2, Offset: 4, SMA)\n"
       "• Hedge Reverse Scaling (kapatmadan ekle)\n"
       f"• İlk Marjin: {config.BASLANGIC_MARJIN}$ | Scale 1x→4x | Max: %{int(config.MAX_MARJIN_ORANI * 100)}\n"
-      f"• Tekil TP: %{config.TAKE_PROFIT} | Toplam Hedge TP: +{config.TOPLAM_TP_USDT}$\n"
+      f"• Toplam TP (1+ leg): +{config.TOPLAM_TP_USDT}$\n"
       f"• Ana Para: {sanal_cuzdan['baslangic_sermaye']}$",
       reply_markup=inline_menu_olustur(),
   )
