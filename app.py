@@ -30,7 +30,7 @@ class MultiBotConfig:
     self.TIMEFRAME = "1h"
     self.KALDIRAC = 10
     self.BOT_CALISIYOR = True
-    self.POLLING_PERIYODU = 10.0
+    self.POLLING_PERIYODU = 20.0  # 50 coin için rate limit koruması
 
     # Sabit marjin ayarları (Kelly yok)
     self.MIN_MARJIN = 5.0
@@ -45,19 +45,60 @@ class MultiBotConfig:
     self.BB_MULT = 1.2
     self.BB_OFFSET = 4
     self.TAKE_PROFIT = 1.0
+    self.TOPLAM_TP_USDT = 1.5  # İki leg'in toplam PNL'si +1.5$ olunca hepsini kapat
 
-    # En iyi getiri veren 10 coin (BB-only testlerinden)
+    # En yüksek hacimli 50 coin (USDT pariteleri)
     self.PROFILES = {
-        "solusdt": {"name": "SOL", "qty_decimals": 2},
-        "adausdt": {"name": "ADA", "qty_decimals": 1},
-        "algousdt": {"name": "ALGO", "qty_decimals": 1},
-        "uniusdt": {"name": "UNI", "qty_decimals": 2},
-        "xrpusdt": {"name": "XRP", "qty_decimals": 1},
-        "nearusdt": {"name": "NEAR", "qty_decimals": 2},
-        "aaveusdt": {"name": "AAVE", "qty_decimals": 3},
-        "linkusdt": {"name": "LINK", "qty_decimals": 2},
-        "vetusdt": {"name": "VET", "qty_decimals": 0},
+        "btcusdt": {"name": "BTC", "qty_decimals": 3},
         "ethusdt": {"name": "ETH", "qty_decimals": 3},
+        "solusdt": {"name": "SOL", "qty_decimals": 2},
+        "xrpusdt": {"name": "XRP", "qty_decimals": 1},
+        "dogeusdt": {"name": "DOGE", "qty_decimals": 0},
+        "bnbusdt": {"name": "BNB", "qty_decimals": 2},
+        "suiusdt": {"name": "SUI", "qty_decimals": 1},
+        "adausdt": {"name": "ADA", "qty_decimals": 1},
+        "trxusdt": {"name": "TRX", "qty_decimals": 0},
+        "avaxusdt": {"name": "AVAX", "qty_decimals": 2},
+        "linkusdt": {"name": "LINK", "qty_decimals": 2},
+        "shibusdt": {"name": "SHIB", "qty_decimals": 0},
+        "pepeusdt": {"name": "PEPE", "qty_decimals": 0},
+        "ltcusdt": {"name": "LTC", "qty_decimals": 3},
+        "bchusdt": {"name": "BCH", "qty_decimals": 3},
+        "dotusdt": {"name": "DOT", "qty_decimals": 1},
+        "nearusdt": {"name": "NEAR", "qty_decimals": 2},
+        "uniusdt": {"name": "UNI", "qty_decimals": 2},
+        "aptusdt": {"name": "APT", "qty_decimals": 1},
+        "aaveusdt": {"name": "AAVE", "qty_decimals": 3},
+        "wldusdt": {"name": "WLD", "qty_decimals": 1},
+        "arbusdt": {"name": "ARB", "qty_decimals": 1},
+        "opusdt": {"name": "OP", "qty_decimals": 1},
+        "filusdt": {"name": "FIL", "qty_decimals": 1},
+        "etcusdt": {"name": "ETC", "qty_decimals": 2},
+        "atomusdt": {"name": "ATOM", "qty_decimals": 2},
+        "xlmusdt": {"name": "XLM", "qty_decimals": 0},
+        "hbarusdt": {"name": "HBAR", "qty_decimals": 0},
+        "icpusdt": {"name": "ICP", "qty_decimals": 2},
+        "injusdt": {"name": "INJ", "qty_decimals": 1},
+        "rndrusdt": {"name": "RNDR", "qty_decimals": 1},
+        "fetusdt": {"name": "FET", "qty_decimals": 0},
+        "tiausdt": {"name": "TIA", "qty_decimals": 1},
+        "seiusdt": {"name": "SEI", "qty_decimals": 0},
+        "wifusdt": {"name": "WIF", "qty_decimals": 1},
+        "bonkusdt": {"name": "BONK", "qty_decimals": 0},
+        "flokiusdt": {"name": "FLOKI", "qty_decimals": 0},
+        "algousdt": {"name": "ALGO", "qty_decimals": 1},
+        "vetusdt": {"name": "VET", "qty_decimals": 0},
+        "sandusdt": {"name": "SAND", "qty_decimals": 0},
+        "manausdt": {"name": "MANA", "qty_decimals": 0},
+        "ftmusdt": {"name": "FTM", "qty_decimals": 0},
+        "galausdt": {"name": "GALA", "qty_decimals": 0},
+        "runeusdt": {"name": "RUNE", "qty_decimals": 1},
+        "stxusdt": {"name": "STX", "qty_decimals": 1},
+        "imxusdt": {"name": "IMX", "qty_decimals": 1},
+        "grtusdt": {"name": "GRT", "qty_decimals": 0},
+        "ldousdt": {"name": "LDO", "qty_decimals": 1},
+        "mkrusdt": {"name": "MKR", "qty_decimals": 3},
+        "pendleusdt": {"name": "PENDLE", "qty_decimals": 0},
     }
 
 
@@ -152,9 +193,11 @@ def veri_guncelle_ve_klines_al():
         piyasa_verileri[symbol]["klines"] = k_res
         piyasa_verileri[symbol]["anlik_fiyat"] = float(k_res[-1][4])
 
+    time.sleep(0.1)  # 50 coin için API rate-limit koruması
+
 
 def polling_veri_akis_dongusu():
-  print("🔄 Hedge Reverse Scaling (Sadece BB) Polling Başlatıldı.")
+  print("🔄 Hedge Reverse Scaling (Sadece BB - 50 Coin) Polling Başlatıldı.")
   while True:
     try:
       veri_guncelle_ve_klines_al()
@@ -263,7 +306,7 @@ def durum_raporu_metni():
     toplam_portfoy = toplam_varlik_hesapla()
 
     rapor = (
-        f"⚙️ <b>Hedge Reverse Scaling (Sadece BB)</b>\n"
+        f"⚙️ <b>Hedge Reverse Scaling (50 Coin - BB)</b>\n"
         f"• Sistem: {durum_str}\n"
         f"• Nakit: <b>{round(sanal_cuzdan['nakit_usdt'], 2)}$</b>\n"
         f"• Toplam Varlık: <b>{round(toplam_portfoy, 2)}$</b>\n\n"
@@ -305,7 +348,7 @@ def telegram_gelen_mesaj_dinleyici():
           ):
             if message.get("text") == "/start":
               telegram_bildir(
-                  "🤖 <b>Hedge BB Bot Paneli Aktif!</b>",
+                  "🤖 <b>Hedge BB Bot Paneli Aktif! (50 Coin)</b>",
                   reply_markup=inline_menu_olustur(),
               )
 
@@ -377,7 +420,7 @@ def periyodik_konsol_rapor_dongusu():
         print("-" * 40)
 
 
-# --- 🚀 TP TAKİP (Her leg ayrı) ---
+# --- 🚀 TP & TOPLAM HEDGE TP TAKİP ---
 def hizli_pozisyon_takip_dongusu():
   while True:
     try:
@@ -410,6 +453,7 @@ def hizli_pozisyon_takip_dongusu():
         pnl_guncellemeleri = {}
         kapatilacaklar = []
 
+        # 1) Tekil leg TP kontrolü
         for p in legs_snapshot:
           yon = p["yon"]
           giris = p["giris_fiyati"]
@@ -439,6 +483,32 @@ def hizli_pozisyon_takip_dongusu():
             )
           else:
             pnl_guncellemeleri[p["id"]] = pnl
+
+        # 2) İki leg (LONG ve SHORT) açıkken Toplam PNL >= +1.5$ ise hepsini kapat
+        if len(legs_snapshot) >= 2:
+          toplam_leg_pnl = 0.0
+          gecici_pnller = {}
+          for p in legs_snapshot:
+            if p["yon"] == "LONG":
+              p_pnl = (anlik - p["giris_fiyati"]) * p["adet"]
+            else:
+              p_pnl = (p["giris_fiyati"] - anlik) * p["adet"]
+            toplam_leg_pnl += p_pnl
+            gecici_pnller[p["id"]] = p_pnl
+
+          if toplam_leg_pnl >= config.TOPLAM_TP_USDT:
+            kapatilacaklar = [
+                (
+                    p["id"],
+                    p["yon"],
+                    p["scale_level"],
+                    p["marjin"],
+                    gecici_pnller[p["id"]],
+                    f"TOPLAM HEDGE TP (+{round(toplam_leg_pnl, 2)}$)",
+                )
+                for p in legs_snapshot
+            ]
+            pnl_guncellemeleri = {}
 
         kapatilan_idler = {item[0] for item in kapatilacaklar}
 
@@ -594,7 +664,7 @@ def multi_coin_tarama_dongusu():
 
 # --- 🚀 ANA ---
 if __name__ == "__main__":
-  print("🎬 Hedge Reverse Scaling Bot (Sadece Bollinger Band) Başlatılıyor...")
+  print("🎬 Hedge Reverse Scaling Bot (50 Coin - Bollinger Band) Başlatılıyor...")
   print("• Strateji: Sadece BB kırılımı (Length:12, Mult:1.2, Offset:4, SMA)")
   print("• Pozisyon: Hedge (ters sinyalde kapatmadan ekle, 1x→4x)")
   print(
@@ -602,16 +672,21 @@ if __name__ == "__main__":
       f" {config.KALDIRAC}x | Max Sembol Marjin:"
       f" %{int(config.MAX_MARJIN_ORANI * 100)}"
   )
-  print("• Coinler: SOL ADA ALGO UNI XRP NEAR AAVE LINK VET ETH")
+  print(
+      f"• Tekil TP: %{config.TAKE_PROFIT} | Toplam Hedge TP:"
+      f" +{config.TOPLAM_TP_USDT}$"
+  )
+  print(f"• Toplam Coin Sayısı: {len(config.PROFILES)}")
 
   veri_guncelle_ve_klines_al()
 
   telegram_bildir(
-      "🚀 <b>Hedge BB Bot Başlatıldı!</b>\n"
+      "🚀 <b>Hedge BB Bot Başlatıldı! (50 Coin)</b>\n"
       "• Sadece Bollinger Band (12, 1.2, Offset: 4, SMA)\n"
       "• Hedge Reverse Scaling (kapatmadan ekle)\n"
       f"• İlk Marjin: {config.BASLANGIC_MARJIN}$ | Scale 1x→4x | Max: %{int(config.MAX_MARJIN_ORANI * 100)}\n"
-      f"• TP: %{config.TAKE_PROFIT} | Ana Para: {sanal_cuzdan['baslangic_sermaye']}$",
+      f"• Tekil TP: %{config.TAKE_PROFIT} | Toplam Hedge TP: +{config.TOPLAM_TP_USDT}$\n"
+      f"• Ana Para: {sanal_cuzdan['baslangic_sermaye']}$",
       reply_markup=inline_menu_olustur(),
   )
 
