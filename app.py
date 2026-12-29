@@ -40,11 +40,11 @@ class MultiBotConfig:
     # Reverse Scaling (Hedge)
     self.MAX_SCALE_LEVEL = 4  # 1x → 2x → 3x → 4x
 
-    # Sadece Bollinger Band parametreleri
-    self.BB_LEN = 20
-    self.BB_MULT = 2.0
-    self.STOP_LOSS = 5.0
-    self.TAKE_PROFIT = 4.0
+    # Sadece Bollinger Band parametreleri (SMA)
+    self.BB_LEN = 12
+    self.BB_MULT = 1.2
+    self.BB_OFFSET = 4
+    self.TAKE_PROFIT = 1.0
 
     # En iyi getiri veren 10 coin (BB-only testlerinden)
     self.PROFILES = {
@@ -167,13 +167,16 @@ def strateji_analiz(symbol, v):
 
   basis = df["close"].rolling(window=config.BB_LEN).mean()
   dev = config.BB_MULT * df["close"].rolling(window=config.BB_LEN).std(ddof=0)
-  upper_band = basis + dev
-  lower_band = basis - dev
+  upper_band = (basis + dev).shift(config.BB_OFFSET)
+  lower_band = (basis - dev).shift(config.BB_OFFSET)
 
   prev_close = df["close"].iloc[-3]
   curr_close = df["close"].iloc[-2]
   curr_upper = upper_band.iloc[-2]
   curr_lower = lower_band.iloc[-2]
+
+  if pd.isna(curr_upper) or pd.isna(curr_lower):
+    return "HOLD"
 
   long_condition = (prev_close <= curr_upper) and (curr_close > curr_upper)
   short_condition = (prev_close >= curr_lower) and (curr_close < curr_lower)
@@ -358,7 +361,7 @@ def periyodik_konsol_rapor_dongusu():
         print("-" * 40)
 
 
-# --- 🚀 SL / TP TAKİP (Her leg ayrı) ---
+# --- 🚀 TP TAKİP (Her leg ayrı) ---
 def hizli_pozisyon_takip_dongusu():
   while True:
     try:
@@ -400,22 +403,12 @@ def hizli_pozisyon_takip_dongusu():
           if yon == "LONG":
             pnl = (anlik - giris) * adet
             en_iyi = ((mum_high - giris) / giris) * 100
-            en_kotu = ((mum_low - giris) / giris) * 100
           else:
             pnl = (giris - anlik) * adet
             en_iyi = ((giris - mum_low) / giris) * 100
-            en_kotu = ((giris - mum_high) / giris) * 100
 
           kapat = None
-          if en_kotu <= -config.STOP_LOSS:
-            kapat = f"SL (-%{config.STOP_LOSS})"
-            if yon == "LONG":
-              cikis = min(anlik, giris * (1 - config.STOP_LOSS / 100))
-              pnl = (cikis - giris) * adet
-            else:
-              cikis = max(anlik, giris * (1 + config.STOP_LOSS / 100))
-              pnl = (giris - cikis) * adet
-          elif en_iyi >= config.TAKE_PROFIT:
+          if en_iyi >= config.TAKE_PROFIT:
             kapat = f"TP (+%{config.TAKE_PROFIT})"
             if yon == "LONG":
               cikis = max(anlik, giris * (1 + config.TAKE_PROFIT / 100))
@@ -446,14 +439,14 @@ def hizli_pozisyon_takip_dongusu():
 
         for _, yon, scale_lvl, marjin, pnl, kapat in kapatilacaklar:
           konsol_ve_telegram_bildir(
-              f"🔴 <b>{coin_adi} {yon} Kapatıldı</b> (Scale {scale_lvl}x)\n"
+              f"🟢 <b>{coin_adi} {yon} Kapatıldı</b> (Scale {scale_lvl}x)\n"
               f"• Neden: {kapat}\n"
               f"• PNL: <b>{round(pnl,3)}$</b> | İade Marjin: {marjin}$"
           )
 
       time.sleep(1.0)
     except Exception as e:
-      throttled_error_log("sl_tp", f"⚠️ SL/TP hata: {e}")
+      throttled_error_log("tp", f"⚠️ TP takip hata: {e}")
       time.sleep(2.0)
 
 
@@ -554,7 +547,7 @@ def multi_coin_tarama_dongusu():
 # --- 🚀 ANA ---
 if __name__ == "__main__":
   print("🎬 Hedge Reverse Scaling Bot (Sadece Bollinger Band) Başlatılıyor...")
-  print("• Strateji: Sadece BB kırılımı")
+  print("• Strateji: Sadece BB kırılımı (Length:12, Mult:1.2, Offset:4, SMA)")
   print("• Pozisyon: Hedge (ters sinyalde kapatmadan ekle, 1x→4x)")
   print("• İlk Marjin: 150$ | Kaldıraç: 10x | Max Sembol Marjin: %50")
   print("• Coinler: SOL ADA ALGO UNI XRP NEAR AAVE LINK VET ETH")
@@ -563,7 +556,7 @@ if __name__ == "__main__":
 
   telegram_bildir(
       "🚀 <b>Hedge BB Bot Başlatıldı!</b>\n"
-      "• Sadece Bollinger Band\n"
+      "• Sadece Bollinger Band (12, 1.2, Offset: 4, SMA)\n"
       "• Hedge Reverse Scaling (kapatmadan ekle)\n"
       "• İlk Marjin: 150$ | Scale 1x→4x\n"
       f"• Ana Para: {sanal_cuzdan['baslangic_sermaye']}$",
