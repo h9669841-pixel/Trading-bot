@@ -33,9 +33,9 @@ class MultiBotConfig:
     self.POLLING_PERIYODU = 10.0
 
     # Sabit marjin ayarları (Kelly yok)
-    self.MIN_MARJIN = 50.0
-    self.MAX_MARJIN_ORANI = 0.50
-    self.BASLANGIC_MARJIN = 150.0  # İlk pozisyon marjini
+    self.MIN_MARJIN = 5.0
+    self.MAX_MARJIN_ORANI = 0.05
+    self.BASLANGIC_MARJIN = 15.0  # İlk pozisyon marjini
 
     # Reverse Scaling (Hedge)
     self.MAX_SCALE_LEVEL = 4  # 1x → 2x → 3x → 4x
