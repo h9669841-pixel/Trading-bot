@@ -27,10 +27,10 @@ PROXIES = proxy_sozlugu_olustur(PROXY_URL)
 class MultiBotConfig:
 
   def __init__(self):
-    self.TIMEFRAME = "1h"
+    self.TIMEFRAME = "4h"
     self.KALDIRAC = 10  # Baz kaldıraç (1x:10x, 2x:20x, 3x:30x, 4x:40x)
     self.BOT_CALISIYOR = True
-    self.POLLING_PERIYODU = 15.0  # 25 coin için optimize edildi
+    self.POLLING_PERIYODU = 20.0  # 50 coin için rate limit koruması
 
     # Sabit marjin ayarları (Kelly yok)
     self.MIN_MARJIN = 5.0
@@ -41,13 +41,13 @@ class MultiBotConfig:
     self.MAX_SCALE_LEVEL = 4  # 1x→10x, 2x→20x, 3x→30x, 4x→40x
 
     # Sadece Bollinger Band parametreleri (SMA)
-    self.BB_LEN = 12
+    self.BB_LEN = 10
     self.BB_MULT = 1.2
-    self.BB_OFFSET = 4
+    self.BB_OFFSET = 0
     self.TAKE_PROFIT = None  # Tekil % TP kapalı
-    self.TOPLAM_TP_USDT = 1.5  # 1 veya daha fazla leg'in toplam PNL'si +1.5$ olunca kapat
+    self.TOPLAM_TP_USDT = 3.0  # 1 veya daha fazla leg'in toplam PNL'si +3.0$ olunca kapat
 
-    # En yüksek hacimli 25 coin (USDT pariteleri)
+    # En yüksek hacimli 50 coin (USDT pariteleri)
     self.PROFILES = {
         "btcusdt": {"name": "BTC", "qty_decimals": 3},
         "ethusdt": {"name": "ETH", "qty_decimals": 3},
@@ -74,6 +74,31 @@ class MultiBotConfig:
         "opusdt": {"name": "OP", "qty_decimals": 1},
         "filusdt": {"name": "FIL", "qty_decimals": 1},
         "etcusdt": {"name": "ETC", "qty_decimals": 2},
+        "atomusdt": {"name": "ATOM", "qty_decimals": 2},
+        "xlmusdt": {"name": "XLM", "qty_decimals": 0},
+        "hbarusdt": {"name": "HBAR", "qty_decimals": 0},
+        "icpusdt": {"name": "ICP", "qty_decimals": 2},
+        "injusdt": {"name": "INJ", "qty_decimals": 1},
+        "rndrusdt": {"name": "RNDR", "qty_decimals": 1},
+        "fetusdt": {"name": "FET", "qty_decimals": 0},
+        "tiausdt": {"name": "TIA", "qty_decimals": 1},
+        "seiusdt": {"name": "SEI", "qty_decimals": 0},
+        "wifusdt": {"name": "WIF", "qty_decimals": 1},
+        "bonkusdt": {"name": "BONK", "qty_decimals": 0},
+        "flokiusdt": {"name": "FLOKI", "qty_decimals": 0},
+        "algousdt": {"name": "ALGO", "qty_decimals": 1},
+        "vetusdt": {"name": "VET", "qty_decimals": 0},
+        "sandusdt": {"name": "SAND", "qty_decimals": 0},
+        "manausdt": {"name": "MANA", "qty_decimals": 0},
+        "ftmusdt": {"name": "FTM", "qty_decimals": 0},
+        "galausdt": {"name": "GALA", "qty_decimals": 0},
+        "runeusdt": {"name": "RUNE", "qty_decimals": 1},
+        "stxusdt": {"name": "STX", "qty_decimals": 1},
+        "imxusdt": {"name": "IMX", "qty_decimals": 1},
+        "grtusdt": {"name": "GRT", "qty_decimals": 0},
+        "ldousdt": {"name": "LDO", "qty_decimals": 1},
+        "mkrusdt": {"name": "MKR", "qty_decimals": 3},
+        "pendleusdt": {"name": "PENDLE", "qty_decimals": 0},
     }
 
 
@@ -168,11 +193,11 @@ def veri_guncelle_ve_klines_al():
         piyasa_verileri[symbol]["klines"] = k_res
         piyasa_verileri[symbol]["anlik_fiyat"] = float(k_res[-1][4])
 
-    time.sleep(0.1)  # API rate-limit koruması
+    time.sleep(0.1)  # 50 coin için API rate-limit koruması
 
 
 def polling_veri_akis_dongusu():
-  print("🔄 Martingale Hedge (Sadece BB - 25 Coin) Polling Başlatıldı.")
+  print("🔄 Martingale Hedge (Sadece BB - 50 Coin, 4h) Polling Başlatıldı.")
   while True:
     try:
       veri_guncelle_ve_klines_al()
@@ -283,7 +308,7 @@ def durum_raporu_metni():
     toplam_portfoy = toplam_varlik_hesapla()
 
     rapor = (
-        f"⚙️ <b>Martingale Hedge (25 Coin - BB)</b>\n"
+        f"⚙️ <b>Martingale Hedge (50 Coin - 4h BB)</b>\n"
         f"• Sistem: {durum_str}\n"
         f"• Nakit: <b>{round(sanal_cuzdan['nakit_usdt'], 2)}$</b>\n"
         f"• Toplam Varlık: <b>{round(toplam_portfoy, 2)}$</b>\n\n"
@@ -327,7 +352,7 @@ def telegram_gelen_mesaj_dinleyici():
           ):
             if message.get("text") == "/start":
               telegram_bildir(
-                  "🤖 <b>Martingale BB Bot Paneli Aktif! (25 Coin)</b>",
+                  "🤖 <b>Martingale BB Bot Paneli Aktif! (50 Coin - 4h)</b>",
                   reply_markup=inline_menu_olustur(),
               )
 
@@ -401,7 +426,7 @@ def periyodik_konsol_rapor_dongusu():
         print("-" * 40)
 
 
-# --- 🚀 TOPLAM TP TAKİP (1 veya 2+ leg >= +1.5$) ---
+# --- 🚀 TOPLAM TP TAKİP (1 veya 2+ leg >= +3.0$) ---
 def hizli_pozisyon_takip_dongusu():
   while True:
     try:
@@ -445,7 +470,7 @@ def hizli_pozisyon_takip_dongusu():
           pnl_guncellemeleri[p["id"]] = p_pnl
           toplam_leg_pnl += p_pnl
 
-        # 1 veya daha fazla leg açıkken Toplam PNL >= +1.5$ ise hepsini kapat
+        # 1 veya daha fazla leg açıkken Toplam PNL >= +3.0$ ise hepsini kapat
         if len(legs_snapshot) >= 1 and toplam_leg_pnl >= config.TOPLAM_TP_USDT:
           kapatilacaklar = [
               (
@@ -634,8 +659,8 @@ def multi_coin_tarama_dongusu():
 
 # --- 🚀 ANA ---
 if __name__ == "__main__":
-  print("🎬 Martingale Hedge Botu (25 Coin - BB) Başlatılıyor...")
-  print("• Strateji: Sadece BB kırılımı (Length:12, Mult:1.2, Offset:4, SMA)")
+  print("🎬 Martingale Hedge Botu (50 Coin - 4h BB) Başlatılıyor...")
+  print("• Strateji: Sadece BB kırılımı (Length:10, Mult:1.2, Offset:0, SMA)")
   print("• Sıralama: 1x → 2x → 3x → 4x (Her kademe öncekinin TERSİ yönünde)")
   print("• Marjin: Sabit 15$ | Kaldıraç Ölçekleme: 10x→20x→30x→40x")
   print(f"• Toplam TP (1+ leg): +{config.TOPLAM_TP_USDT}$")
@@ -644,8 +669,8 @@ if __name__ == "__main__":
   veri_guncelle_ve_klines_al()
 
   telegram_bildir(
-      "🚀 <b>Martingale BB Bot Başlatıldı! (25 Coin)</b>\n"
-      "• Sadece Bollinger Band (12, 1.2, Offset: 4, SMA)\n"
+      "🚀 <b>Martingale BB Bot Başlatıldı! (50 Coin - 4h)</b>\n"
+      "• Sadece Bollinger Band (10, 1.2, Offset: 0, SMA)\n"
       "• Sıralama: Ters yönlü Martingale (L→S→L→S / S→L→S→L)\n"
       "• Sabit Marjin: <b>15$</b> | Kaldıraç: <b>10x→20x→30x→40x</b>\n"
       f"• Max Sembol Marjin: %{int(config.MAX_MARJIN_ORANI * 100)}\n"
