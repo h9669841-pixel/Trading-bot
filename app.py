@@ -28,17 +28,17 @@ class MultiBotConfig:
 
   def __init__(self):
     self.TIMEFRAME = "1h"
-    self.KALDIRAC = 10
+    self.KALDIRAC = 10  # Baz kaldıraç (1x:10x, 2x:20x, 3x:30x, 4x:40x)
     self.BOT_CALISIYOR = True
     self.POLLING_PERIYODU = 15.0  # 25 coin için optimize edildi
 
     # Sabit marjin ayarları (Kelly yok)
     self.MIN_MARJIN = 5.0
     self.MAX_MARJIN_ORANI = 0.15
-    self.BASLANGIC_MARJIN = 15.0  # İlk pozisyon marjini
+    self.BASLANGIC_MARJIN = 15.0  # Her kademede sabit 15$ marjin
 
-    # Reverse Scaling (Hedge)
-    self.MAX_SCALE_LEVEL = 4  # 1x → 2x → 3x → 4x
+    # Martingale Hedge Reverse Scaling
+    self.MAX_SCALE_LEVEL = 4  # 1x→10x, 2x→20x, 3x→30x, 4x→40x
 
     # Sadece Bollinger Band parametreleri (SMA)
     self.BB_LEN = 12
@@ -172,7 +172,7 @@ def veri_guncelle_ve_klines_al():
 
 
 def polling_veri_akis_dongusu():
-  print("🔄 Hedge Reverse Scaling (Sadece BB - 25 Coin) Polling Başlatıldı.")
+  print("🔄 Martingale Hedge (Sadece BB - 25 Coin) Polling Başlatıldı.")
   while True:
     try:
       veri_guncelle_ve_klines_al()
@@ -276,12 +276,14 @@ def inline_menu_olustur():
 def durum_raporu_metni():
   with data_lock:
     durum_str = (
-        "🟢 Hedge BB Bot Aktif" if config.BOT_CALISIYOR else "🔴 Sistem Durduruldu"
+        "🟢 Martingale BB Bot Aktif"
+        if config.BOT_CALISIYOR
+        else "🔴 Sistem Durduruldu"
     )
     toplam_portfoy = toplam_varlik_hesapla()
 
     rapor = (
-        f"⚙️ <b>Hedge Reverse Scaling (25 Coin - BB)</b>\n"
+        f"⚙️ <b>Martingale Hedge (25 Coin - BB)</b>\n"
         f"• Sistem: {durum_str}\n"
         f"• Nakit: <b>{round(sanal_cuzdan['nakit_usdt'], 2)}$</b>\n"
         f"• Toplam Varlık: <b>{round(toplam_portfoy, 2)}$</b>\n\n"
@@ -294,10 +296,12 @@ def durum_raporu_metni():
         coin_adi = config.PROFILES[sym]["name"]
         for p in legs:
           poz_usdt = round(p["adet"] * p["giris_fiyati"], 2)
+          kald = p.get("kaldirac", config.KALDIRAC * p["scale_level"])
           rapor += (
-              f"• {coin_adi} | {p['yon']} | Scale:{p['scale_level']}x | "
-              f"Poz:{poz_usdt}$ | Giriş:{p['giris_fiyati']} | "
-              f"Marjin:{p['marjin']}$ | PNL:<b>{round(p.get('resmi_pnl',0),3)}$</b>\n"
+              f"• {coin_adi} | {p['yon']} | {p['scale_level']}x ({kald}x Kald.)"
+              f" | Poz:{poz_usdt}$ | Giriş:{p['giris_fiyati']} |"
+              f" Marjin:{p['marjin']}$ |"
+              f" PNL:<b>{round(p.get('resmi_pnl',0),3)}$</b>\n"
           )
     if not acik_var:
       rapor += "Açık pozisyon yok."
@@ -323,7 +327,7 @@ def telegram_gelen_mesaj_dinleyici():
           ):
             if message.get("text") == "/start":
               telegram_bildir(
-                  "🤖 <b>Hedge BB Bot Paneli Aktif! (25 Coin)</b>",
+                  "🤖 <b>Martingale BB Bot Paneli Aktif! (25 Coin)</b>",
                   reply_markup=inline_menu_olustur(),
               )
 
@@ -388,14 +392,16 @@ def periyodik_konsol_rapor_dongusu():
           if legs:
             coin = config.PROFILES[sym]["name"]
             for p in legs:
+              kald = p.get("kaldirac", config.KALDIRAC * p["scale_level"])
               print(
-                  f" • {coin} {p['yon']} Scale:{p['scale_level']}x | "
-                  f"Giriş:{p['giris_fiyati']} | Marjin:{p['marjin']}$ | PNL:{round(p.get('resmi_pnl',0),3)}$"
+                  f" • {coin} {p['yon']} {p['scale_level']}x ({kald}x Kald.) |"
+                  f" Giriş:{p['giris_fiyati']} | Marjin:{p['marjin']}$ |"
+                  f" PNL:{round(p.get('resmi_pnl',0),3)}$"
               )
         print("-" * 40)
 
 
-# --- 🚀 TOPLAM TP TAKİP (Tek leg veya 2+ leg >= +1.5$) ---
+# --- 🚀 TOPLAM TP TAKİP (1 veya 2+ leg >= +1.5$) ---
 def hizli_pozisyon_takip_dongusu():
   while True:
     try:
@@ -446,6 +452,7 @@ def hizli_pozisyon_takip_dongusu():
                   p["id"],
                   p["yon"],
                   p["scale_level"],
+                  p.get("kaldirac", config.KALDIRAC * p["scale_level"]),
                   p["marjin"],
                   pnl_guncellemeleri[p["id"]],
                   f"TOPLAM TP (+{round(toplam_leg_pnl, 2)}$)",
@@ -466,14 +473,14 @@ def hizli_pozisyon_takip_dongusu():
             guncel_legs.append(leg)
           aktif_pozisyonlar[symbol] = guncel_legs
 
-          for _, _, _, marjin, pnl, _ in kapatilacaklar:
+          for _, _, _, _, marjin, pnl, _ in kapatilacaklar:
             sanal_cuzdan["nakit_usdt"] += marjin + pnl
 
-        for _, yon, scale_lvl, marjin, pnl, kapat in kapatilacaklar:
+        for _, yon, scale_lvl, kald, marjin, pnl, kapat in kapatilacaklar:
           konsol_ve_telegram_bildir(
-              f"🟢 <b>{coin_adi} {yon} Kapatıldı</b> (Scale {scale_lvl}x)\n"
-              f"• Neden: {kapat}\n"
-              f"• PNL: <b>{round(pnl,3)}$</b> | İade Marjin: {marjin}$"
+              f"🟢 <b>{coin_adi} {yon} Kapatıldı</b> ({scale_lvl}x | {kald}x"
+              f" Kald.)\n• Neden: {kapat}\n• PNL: <b>{round(pnl,3)}$</b> | İade"
+              f" Marjin: {marjin}$"
           )
 
       time.sleep(1.0)
@@ -482,7 +489,7 @@ def hizli_pozisyon_takip_dongusu():
       time.sleep(2.0)
 
 
-# --- 🎯 SİNYAL TARAMA + HEDGE REVERSE SCALING ---
+# --- 🎯 SİNYAL TARAMA + PING-PONG MARTINGALE HEDGE ---
 def multi_coin_tarama_dongusu():
   while True:
     try:
@@ -515,18 +522,24 @@ def multi_coin_tarama_dongusu():
             continue
 
           legs = aktif_pozisyonlar[symbol]
-          if any(p["yon"] == yon_str for p in legs):
+          # Sadece son açılan bacak ile aynı yönde açmayı engeller (LONG -> SHORT -> LONG -> SHORT izin verir)
+          son_yon = legs[-1]["yon"] if legs else None
+
+          if son_yon == yon_str:
             atlama_bilgi = (
-                f"{symbol}_same_{yon_str}",
-                f"⏭️ <b>{coin_adi} ({yon_str}) Atlandı</b>\n• Neden: Aynı yönde zaten açık pozisyon var.",
+                f"{symbol}_same_last_{yon_str}",
+                f"⏭️ <b>{coin_adi} ({yon_str}) Atlandı</b>\n• Neden: Son açık"
+                f" kademe zaten {son_yon} (ters yön bekleniyor).",
             )
           else:
-            mevcut_scale = max((p["scale_level"] for p in legs), default=0)
+            mevcut_scale = len(legs)
             new_level = mevcut_scale + 1
             if new_level > config.MAX_SCALE_LEVEL:
               atlama_bilgi = (
                   f"{symbol}_max_scale",
-                  f"⏭️ <b>{coin_adi} ({yon_str}) Atlandı</b>\n• Neden: Maksimum scale seviyesine ({config.MAX_SCALE_LEVEL}x) ulaşıldı.",
+                  f"⏭️ <b>{coin_adi} ({yon_str}) Atlandı</b>\n• Neden:"
+                  f" Maksimum scale seviyesine ({config.MAX_SCALE_LEVEL}x)"
+                  " ulaşıldı.",
               )
             else:
               nakit = sanal_cuzdan["nakit_usdt"]
@@ -535,7 +548,10 @@ def multi_coin_tarama_dongusu():
                   sanal_cuzdan["baslangic_sermaye"] * config.MAX_MARJIN_ORANI
               )
 
-              istenen_marjin = round(config.BASLANGIC_MARJIN * new_level, 2)
+              # Marjin her kademede sabit 15$, kaldıraç kademeye göre artar (10x, 20x, 30x, 40x)
+              istenen_marjin = round(config.BASLANGIC_MARJIN, 2)
+              kullanilan_kaldirac = config.KALDIRAC * new_level
+
               if toplam_m + istenen_marjin > max_sembol_marjin:
                 istenen_marjin = round(
                     max(0.0, max_sembol_marjin - toplam_m), 2
@@ -554,12 +570,13 @@ def multi_coin_tarama_dongusu():
                     f"• Neden: Yetersiz nakit (Gereken: {istenen_marjin}$, Mevcut: {round(nakit, 2)}$).",
                 )
               else:
-                pozisyon_usdt = round(istenen_marjin * config.KALDIRAC, 2)
+                pozisyon_usdt = round(istenen_marjin * kullanilan_kaldirac, 2)
                 qty = round(pozisyon_usdt / anlik, qty_dec)
                 if qty <= 0:
                   atlama_bilgi = (
                       f"{symbol}_qty_zero",
-                      f"⏭️ <b>{coin_adi} ({yon_str}) Atlandı</b>\n• Neden: Hesaplanan adet 0 çıktı (Fiyat: {anlik}).",
+                      f"⏭️ <b>{coin_adi} ({yon_str}) Atlandı</b>\n• Neden:"
+                      f" Hesaplanan adet 0 çıktı (Fiyat: {anlik}).",
                   )
                 else:
                   sanal_cuzdan["nakit_usdt"] -= istenen_marjin
@@ -569,6 +586,7 @@ def multi_coin_tarama_dongusu():
                       "adet": qty,
                       "giris_fiyati": anlik,
                       "marjin": istenen_marjin,
+                      "kaldirac": kullanilan_kaldirac,
                       "scale_level": new_level,
                       "resmi_pnl": 0.0,
                       "acilis_ts": time.time(),
@@ -578,6 +596,7 @@ def multi_coin_tarama_dongusu():
                   acilan_bilgi = (
                       yon_str,
                       new_level,
+                      kullanilan_kaldirac,
                       istenen_marjin,
                       pozisyon_usdt,
                       qty,
@@ -589,12 +608,19 @@ def multi_coin_tarama_dongusu():
           throttled_skip_bildir(skip_key, skip_msg)
 
         if acilan_bilgi:
-          yon_str, new_level, istenen_marjin, pozisyon_usdt, qty, leg_sayisi = (
-              acilan_bilgi
-          )
+          (
+              yon_str,
+              new_level,
+              kullanilan_kaldirac,
+              istenen_marjin,
+              pozisyon_usdt,
+              qty,
+              leg_sayisi,
+          ) = acilan_bilgi
           konsol_ve_telegram_bildir(
-              f"🚀 <b>{coin_adi} {sinyal} Eklendi (Hedge)</b>\n"
-              f"• Yön: {yon_str} | Scale: {new_level}x\n"
+              f"🚀 <b>{coin_adi} {sinyal} Eklendi (Martingale)</b>\n"
+              f"• Yön: {yon_str} | Scale: {new_level}x | Kaldıraç:"
+              f" <b>{kullanilan_kaldirac}x</b>\n"
               f"• Fiyat: {anlik}\n"
               f"• Marjin: {istenen_marjin}$ | Pozisyon: {pozisyon_usdt}$\n"
               f"• Adet: {qty} | Toplam Açık Leg: {leg_sayisi}"
@@ -608,24 +634,21 @@ def multi_coin_tarama_dongusu():
 
 # --- 🚀 ANA ---
 if __name__ == "__main__":
-  print("🎬 Hedge Reverse Scaling Bot (25 Coin - Bollinger Band) Başlatılıyor...")
+  print("🎬 Martingale Hedge Botu (25 Coin - BB) Başlatılıyor...")
   print("• Strateji: Sadece BB kırılımı (Length:12, Mult:1.2, Offset:4, SMA)")
-  print("• Pozisyon: Hedge (ters sinyalde kapatmadan ekle, 1x→4x)")
-  print(
-      f"• İlk Marjin: {config.BASLANGIC_MARJIN}$ | Kaldıraç:"
-      f" {config.KALDIRAC}x | Max Sembol Marjin:"
-      f" %{int(config.MAX_MARJIN_ORANI * 100)}"
-  )
+  print("• Sıralama: 1x → 2x → 3x → 4x (Her kademe öncekinin TERSİ yönünde)")
+  print("• Marjin: Sabit 15$ | Kaldıraç Ölçekleme: 10x→20x→30x→40x")
   print(f"• Toplam TP (1+ leg): +{config.TOPLAM_TP_USDT}$")
   print(f"• Toplam Coin Sayısı: {len(config.PROFILES)}")
 
   veri_guncelle_ve_klines_al()
 
   telegram_bildir(
-      "🚀 <b>Hedge BB Bot Başlatıldı! (25 Coin)</b>\n"
+      "🚀 <b>Martingale BB Bot Başlatıldı! (25 Coin)</b>\n"
       "• Sadece Bollinger Band (12, 1.2, Offset: 4, SMA)\n"
-      "• Hedge Reverse Scaling (kapatmadan ekle)\n"
-      f"• İlk Marjin: {config.BASLANGIC_MARJIN}$ | Scale 1x→4x | Max: %{int(config.MAX_MARJIN_ORANI * 100)}\n"
+      "• Sıralama: Ters yönlü Martingale (L→S→L→S / S→L→S→L)\n"
+      "• Sabit Marjin: <b>15$</b> | Kaldıraç: <b>10x→20x→30x→40x</b>\n"
+      f"• Max Sembol Marjin: %{int(config.MAX_MARJIN_ORANI * 100)}\n"
       f"• Toplam TP (1+ leg): +{config.TOPLAM_TP_USDT}$\n"
       f"• Ana Para: {sanal_cuzdan['baslangic_sermaye']}$",
       reply_markup=inline_menu_olustur(),
