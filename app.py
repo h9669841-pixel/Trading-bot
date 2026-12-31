@@ -104,8 +104,9 @@ class MultiBotConfig:
 
 config = MultiBotConfig()
 
-# 💰 SANAL CÜZDAN
+# 💰 SANAL CÜZDAN & İSTATİSTİKLER
 sanal_cuzdan = {"nakit_usdt": 1000.0, "baslangic_sermaye": 1000.0}
+istatistikler = {"acilan_poz": 0, "win": 0, "lose": 0}
 
 piyasa_verileri = {}
 # Her coin için birden fazla leg tutabilir (Hedge)
@@ -247,15 +248,28 @@ def telegram_bildir(mesaj, reply_markup=None):
   if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
     return
   try:
-    data = {"chat_id": TELEGRAM_CHAT_ID, "text": mesaj, "parse_mode": "HTML"}
-    if reply_markup:
-      data["reply_markup"] = reply_markup
-    requests.post(
-        f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
-        json=data,
-        proxies=PROXIES,
-        timeout=5,
-    )
+    # Telegram 4096 karakter sınırı koruması
+    parcalar = [mesaj[i : i + 3800] for i in range(0, len(mesaj), 3800)]
+    for idx, parca in enumerate(parcalar):
+      data = {
+          "chat_id": TELEGRAM_CHAT_ID,
+          "text": parca,
+          "parse_mode": "HTML",
+      }
+      if reply_markup and idx == len(parcalar) - 1:
+        data["reply_markup"] = reply_markup
+
+      r = requests.post(
+          f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
+          json=data,
+          proxies=PROXIES,
+          timeout=10,
+      )
+      if r.status_code != 200:
+        throttled_error_log(
+            "tg_send_http",
+            f"❌ Telegram HTTP {r.status_code}: {r.text[:200]}",
+        )
   except Exception as e:
     throttled_error_log("tg_send", f"❌ Telegram gönderim hatası: {e}")
 
@@ -300,37 +314,32 @@ def inline_menu_olustur():
 
 def durum_raporu_metni():
   with data_lock:
-    durum_str = (
-        "🟢 Martingale BB Bot Aktif"
-        if config.BOT_CALISIYOR
-        else "🔴 Sistem Durduruldu"
-    )
-    toplam_portfoy = toplam_varlik_hesapla()
+    durum_str = "🟢 Aktif" if config.BOT_CALISIYOR else "🔴 Durduruldu"
+    nakit = round(sanal_cuzdan["nakit_usdt"], 2)
+    toplam_portfoy = round(toplam_varlik_hesapla(), 2)
 
-    rapor = (
-        f"⚙️ <b>Martingale Hedge (50 Coin - 4h BB)</b>\n"
-        f"• Sistem: {durum_str}\n"
-        f"• Nakit: <b>{round(sanal_cuzdan['nakit_usdt'], 2)}$</b>\n"
-        f"• Toplam Varlık: <b>{round(toplam_portfoy, 2)}$</b>\n\n"
-        f"⚡ <b>Açık Leg'ler:</b>\n"
-    )
+    satirlar = [
+        "⚙️ <b>Martingale Hedge (50 Coin - 4h BB)</b>",
+        f"• Sistem: {durum_str}",
+        f"• Nakit: <b>{nakit}$</b> | Toplam: <b>{toplam_portfoy}$</b>",
+        "",
+        "⚡ <b>Açık Leg'ler:</b>",
+    ]
     acik_var = False
     for sym, legs in aktif_pozisyonlar.items():
       if legs:
         acik_var = True
         coin_adi = config.PROFILES[sym]["name"]
         for p in legs:
-          poz_usdt = round(p["adet"] * p["giris_fiyati"], 2)
           kald = p.get("kaldirac", config.KALDIRAC * p["scale_level"])
-          rapor += (
-              f"• {coin_adi} | {p['yon']} | {p['scale_level']}x ({kald}x Kald.)"
-              f" | Poz:{poz_usdt}$ | Giriş:{p['giris_fiyati']} |"
-              f" Marjin:{p['marjin']}$ |"
-              f" PNL:<b>{round(p.get('resmi_pnl',0),3)}$</b>\n"
+          pnl = round(p.get("resmi_pnl", 0.0), 2)
+          satirlar.append(
+              f"• <b>{coin_adi}</b> {p['yon'][0]} {p['scale_level']}x ({kald}x)"
+              f" | M:{p['marjin']}$ | PNL:<b>{pnl}$</b>"
           )
     if not acik_var:
-      rapor += "Açık pozisyon yok."
-    return rapor
+      satirlar.append("Açık pozisyon yok.")
+    return "\n".join(satirlar)
 
 
 def telegram_gelen_mesaj_dinleyici():
@@ -373,13 +382,22 @@ def telegram_gelen_mesaj_dinleyici():
                 nakit = round(sanal_cuzdan["nakit_usdt"], 2)
                 toplam = round(toplam_varlik_hesapla(), 2)
                 kz = toplam - sanal_cuzdan["baslangic_sermaye"]
+                acilan = istatistikler["acilan_poz"]
+                win = istatistikler["win"]
+                lose = istatistikler["lose"]
+              kapanan = win + lose
+              win_rate = round((win / kapanan) * 100, 1) if kapanan > 0 else 0.0
               p_str = f"+{round(kz,2)}$" if kz >= 0 else f"{round(kz,2)}$"
               telegram_bildir(
                   f"💰 <b>Sanal Cüzdan</b>\n"
                   f"• Ana Para: <b>{sanal_cuzdan['baslangic_sermaye']}$</b>\n"
                   f"• Nakit: <b>{nakit}$</b>\n"
                   f"• Toplam: <b>{toplam}$</b>\n"
-                  f"• K/Z: <b>{p_str}</b>",
+                  f"• K/Z: <b>{p_str}</b>\n\n"
+                  f"📊 <b>İşlem İstatistikleri</b>\n"
+                  f"• Açılan Poz: <b>{acilan}</b>\n"
+                  f"• Win: <b>{win}</b> | Lose: <b>{lose}</b>\n"
+                  f"• Başarı Oranı: <b>%{win_rate}</b>",
                   reply_markup=inline_menu_olustur(),
               )
             elif data == "cmd_baslat":
@@ -500,6 +518,10 @@ def hizli_pozisyon_takip_dongusu():
 
           for _, _, _, _, marjin, pnl, _ in kapatilacaklar:
             sanal_cuzdan["nakit_usdt"] += marjin + pnl
+            if pnl >= 0:
+              istatistikler["win"] += 1
+            else:
+              istatistikler["lose"] += 1
 
         for _, yon, scale_lvl, kald, marjin, pnl, kapat in kapatilacaklar:
           konsol_ve_telegram_bildir(
@@ -618,6 +640,7 @@ def multi_coin_tarama_dongusu():
                   }
                   aktif_pozisyonlar[symbol].append(yeni_leg)
                   son_islem_mum_ts[symbol] = kapanmis_mum_ts
+                  istatistikler["acilan_poz"] += 1
                   acilan_bilgi = (
                       yon_str,
                       new_level,
